@@ -1,0 +1,198 @@
+use axum::{
+    Json,
+    extract::{Multipart, Path, State},
+    http::StatusCode,
+};
+use serde::Deserialize;
+
+use crate::{
+    ApiResult, AppState, JsonIn, Message, User, UserOut,
+    auth::{CurrentUser, ensure_free, find_user, hash_password, verify_password},
+    err, media, message, validate_email,
+};
+
+pub async fn me(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Json<UserOut> {
+    Json(s.user_out(u))
+}
+
+#[derive(Deserialize)]
+pub struct UpdateProfile {
+    username: String,
+    email: Option<String>,
+}
+
+pub async fn update_me(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    JsonIn(req): JsonIn<UpdateProfile>,
+) -> ApiResult<Json<UserOut>> {
+    let email = req.email.filter(|e| *e != u.email);
+    if let Some(e) = &email {
+        validate_email(e)?;
+    }
+    ensure_free(&s, None, Some(&req.username), u.id).await?;
+    ensure_free(&s, email.as_deref(), None, u.id).await?;
+    sqlx::query("UPDATE users SET username = ?, email = COALESCE(?, email) WHERE id = ?")
+        .bind(&req.username)
+        .bind(email)
+        .bind(u.id)
+        .execute(&s.db)
+        .await?;
+    Ok(Json(s.user_out(find_user(&s, u.id).await?)))
+}
+
+#[derive(Deserialize)]
+pub struct ChangePassword {
+    current_password: String,
+    new_password: String,
+}
+
+pub async fn change_password(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    JsonIn(req): JsonIn<ChangePassword>,
+) -> ApiResult<Json<Message>> {
+    if !verify_password(req.current_password, u.hashed_password).await {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "Current password is incorrect",
+        ));
+    }
+    sqlx::query("UPDATE users SET hashed_password = ? WHERE id = ?")
+        .bind(hash_password(req.new_password).await)
+        .bind(u.id)
+        .execute(&s.db)
+        .await?;
+    Ok(message("Password changed successfully"))
+}
+
+pub async fn upload_picture(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    mp: Multipart,
+) -> ApiResult<Json<UserOut>> {
+    let mut parts = media::read_multipart(mp).await?;
+    let file = media::required(&mut parts, "file")?;
+    if !file
+        .content_type
+        .as_deref()
+        .unwrap_or_default()
+        .starts_with("image/")
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "File provided is not an image",
+        ));
+    }
+    let dir = s.cfg.media_dir.clone();
+    let name = tokio::task::spawn_blocking(move || media::save_webp(&file.data, &dir, "profile"))
+        .await
+        .unwrap()
+        .ok_or_else(|| {
+            err(
+                StatusCode::BAD_REQUEST,
+                "File provided is not a valid image",
+            )
+        })?;
+    sqlx::query("UPDATE users SET profile_picture = ? WHERE id = ?")
+        .bind(&name)
+        .bind(u.id)
+        .execute(&s.db)
+        .await?;
+    // Hapus foto lama agar avatar tidak menumpuk di disk.
+    media::remove(&s.cfg.media_dir, u.profile_picture.as_deref()).await;
+    Ok(Json(s.user_out(find_user(&s, u.id).await?)))
+}
+
+// ---------- Admin ----------
+
+async fn users_where(
+    s: &AppState,
+    admin: &User,
+    unverified_only: bool,
+) -> ApiResult<Json<Vec<UserOut>>> {
+    admin.require_admin()?;
+    let users: Vec<User> =
+        sqlx::query_as("SELECT * FROM users WHERE (? = 0 OR is_verified = 0) ORDER BY id")
+            .bind(unverified_only)
+            .fetch_all(&s.db)
+            .await?;
+    Ok(Json(users.into_iter().map(|u| s.user_out(u)).collect()))
+}
+
+pub async fn list(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+) -> ApiResult<Json<Vec<UserOut>>> {
+    users_where(&s, &admin, false).await
+}
+
+pub async fn unverified(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+) -> ApiResult<Json<Vec<UserOut>>> {
+    users_where(&s, &admin, true).await
+}
+
+pub async fn verify(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<UserOut>> {
+    admin.require_admin()?;
+    if find_user(&s, id).await?.is_verified {
+        return Err(err(StatusCode::BAD_REQUEST, "User is already verified"));
+    }
+    sqlx::query("UPDATE users SET is_verified = 1 WHERE id = ?")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(Json(s.user_out(find_user(&s, id).await?)))
+}
+
+#[derive(Deserialize)]
+pub struct AdminUpdateUser {
+    username: Option<String>,
+    email: Option<String>,
+    role: Option<String>,
+    is_verified: Option<bool>,
+}
+
+pub async fn admin_update(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    Path(id): Path<i64>,
+    JsonIn(req): JsonIn<AdminUpdateUser>,
+) -> ApiResult<Json<UserOut>> {
+    admin.require_admin()?;
+    let user = find_user(&s, id).await?;
+    // String kosong = tidak diubah (sama seperti versi Python).
+    let username = req
+        .username
+        .filter(|v| !v.is_empty() && *v != user.username);
+    let email = req.email.filter(|v| !v.is_empty() && *v != user.email);
+    if let Some(e) = &email {
+        validate_email(e)?;
+    }
+    ensure_free(&s, None, username.as_deref(), id).await?;
+    ensure_free(&s, email.as_deref(), None, id).await?;
+    if req
+        .role
+        .as_deref()
+        .is_some_and(|r| r != "user" && r != "admin")
+    {
+        return Err(err(StatusCode::BAD_REQUEST, "Invalid role"));
+    }
+    sqlx::query(
+        "UPDATE users SET username = COALESCE(?, username), email = COALESCE(?, email),
+         role = COALESCE(?, role), is_verified = COALESCE(?, is_verified) WHERE id = ?",
+    )
+    .bind(username)
+    .bind(email)
+    .bind(req.role)
+    .bind(req.is_verified)
+    .bind(id)
+    .execute(&s.db)
+    .await?;
+    Ok(Json(s.user_out(find_user(&s, id).await?)))
+}

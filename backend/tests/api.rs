@@ -1,0 +1,1338 @@
+//! Test API end-to-end: SQLite in-memory + folder media sementara. Port dari tests/ pytest versi Python.
+
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use beatify::{AppState, Config};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+const SECRET: &str = "test-secret-key-yang-panjangnya-lebih-dari-32";
+const BASE: &str = "https://api.test";
+
+struct T {
+    app: Router,
+    state: AppState,
+    dir: tempfile::TempDir,
+}
+
+struct Res {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: Vec<u8>,
+}
+
+impl Res {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap()
+    }
+    fn detail(&self) -> String {
+        self.json()["detail"].as_str().unwrap().to_string()
+    }
+}
+
+async fn setup_with(demo_reset: bool) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let db = beatify::connect("sqlite::memory:").await.unwrap();
+    let cfg = Config {
+        secret: SECRET.into(),
+        base_url: BASE.into(),
+        media_dir: dir.path().join("media"),
+        reset_token_in_response: demo_reset,
+    };
+    let state = AppState {
+        db,
+        cfg: Arc::new(cfg),
+    };
+    T {
+        app: beatify::app(state.clone()),
+        state,
+        dir,
+    }
+}
+
+async fn setup() -> T {
+    setup_with(true).await
+}
+
+impl T {
+    async fn send(&self, req: Request<Body>) -> Res {
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        Res {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    async fn call(&self, method: &str, uri: &str, auth: Option<&str>, body: Option<Value>) -> Res {
+        let mut b = Request::builder().method(method).uri(uri);
+        if let Some(t) = auth {
+            b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
+        }
+        let req = match body {
+            Some(v) => b
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(v.to_string())),
+            None => b.body(Body::empty()),
+        };
+        self.send(req.unwrap()).await
+    }
+
+    async fn get(&self, uri: &str, auth: Option<&str>) -> Res {
+        self.call("GET", uri, auth, None).await
+    }
+
+    async fn login(&self, username: &str, password: &str) -> Res {
+        let req = Request::post("/api/auth/login")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!(
+                "username={username}&password={password}"
+            )))
+            .unwrap();
+        self.send(req).await
+    }
+
+    async fn register(&self, email: &str, username: &str, password: &str) -> Res {
+        self.call(
+            "POST",
+            "/api/auth/register",
+            None,
+            Some(json!({"email": email, "username": username, "password": password})),
+        )
+        .await
+    }
+
+    async fn user(&self, email: &str, username: &str, password: &str) -> String {
+        self.register(email, username, password).await;
+        self.login(username, password).await.json()["access_token"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    async fn admin(&self) -> String {
+        self.user("admin@test.com", "admin", "admin123").await
+    }
+
+    /// (admin, user biasa yang belum terverifikasi)
+    async fn admin_and_user(&self) -> (String, String) {
+        let a = self.admin().await;
+        (a, self.user("user@test.com", "user1", "user123").await)
+    }
+
+    async fn me(&self, token: &str) -> Value {
+        self.get("/api/users/me", Some(token)).await.json()
+    }
+
+    async fn multipart(&self, uri: &str, auth: Option<&str>, parts: &[Part<'_>]) -> Res {
+        let boundary = "XbeatifyX";
+        let mut body = Vec::new();
+        for p in parts {
+            body.extend(
+                format!(
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"",
+                    p.name
+                )
+                .bytes(),
+            );
+            if let Some(f) = p.file_name {
+                body.extend(format!("; filename=\"{f}\"").bytes());
+            }
+            body.extend(b"\r\n");
+            if let Some(ct) = p.content_type {
+                body.extend(format!("Content-Type: {ct}\r\n").bytes());
+            }
+            body.extend(b"\r\n");
+            body.extend(p.data);
+            body.extend(b"\r\n");
+        }
+        body.extend(format!("--{boundary}--\r\n").bytes());
+        let mut b = Request::post(uri).header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        );
+        if let Some(t) = auth {
+            b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
+        }
+        self.send(b.body(Body::from(body)).unwrap()).await
+    }
+
+    async fn upload_song(&self, token: &str, title: &str, cover: Option<&[u8]>) -> Res {
+        let mp3 = mp3_bytes(10);
+        let mut parts = vec![
+            Part::text("title", title),
+            Part::text("artist", "Artist"),
+            Part::text("album", "Album"),
+            Part::file("audio_file", "song.mp3", "audio/mpeg", &mp3),
+        ];
+        if let Some(c) = cover {
+            parts.push(Part::file("cover_image", "cover.png", "image/png", c));
+        }
+        self.multipart("/api/songs/upload", Some(token), &parts)
+            .await
+    }
+
+    async fn upload_picture(&self, token: &str, content_type: &str, data: &[u8]) -> Res {
+        self.multipart(
+            "/api/users/me/picture",
+            Some(token),
+            &[Part::file("file", "a.png", content_type, data)],
+        )
+        .await
+    }
+
+    fn media(&self, name: &str) -> std::path::PathBuf {
+        self.dir.path().join("media").join(name)
+    }
+}
+
+struct Part<'a> {
+    name: &'a str,
+    file_name: Option<&'a str>,
+    content_type: Option<&'a str>,
+    data: &'a [u8],
+}
+
+impl<'a> Part<'a> {
+    fn text(name: &'a str, v: &'a str) -> Self {
+        Self {
+            name,
+            file_name: None,
+            content_type: None,
+            data: v.as_bytes(),
+        }
+    }
+    fn file(name: &'a str, file_name: &'a str, ct: &'a str, data: &'a [u8]) -> Self {
+        Self {
+            name,
+            file_name: Some(file_name),
+            content_type: Some(ct),
+            data,
+        }
+    }
+}
+
+/// MP3 sintetis: `frames` frame MPEG-1 Layer III 128 kbps 44.1 kHz (≈26 ms per frame).
+fn mp3_bytes(frames: usize) -> Vec<u8> {
+    let mut frame = vec![0u8; 417];
+    frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x64]);
+    frame.repeat(frames)
+}
+
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(w, h, image::Rgb([200, 30, 90]))
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+fn png_rgba() -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([1, 2, 3, 128]))
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+fn token_for(sub: Value, exp_offset: i64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let claims = json!({"sub": sub, "exp": now + exp_offset});
+    let key = jsonwebtoken::EncodingKey::from_secret(SECRET.as_bytes()).unwrap();
+    jsonwebtoken::encode(&jsonwebtoken::Header::default(), &claims, &key).unwrap()
+}
+
+// ---------- Umum ----------
+
+#[tokio::test]
+async fn root_and_security_headers() {
+    let t = setup().await;
+    let r = t.get("/", None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["message"], "Welcome to Beatify API v2");
+    assert_eq!(r.headers["x-content-type-options"], "nosniff");
+}
+
+#[tokio::test]
+async fn image_not_found_and_traversal_rejected() {
+    let t = setup().await;
+    assert_eq!(
+        t.get("/api/image/nope.webp", None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let r = t.get("/api/image/..", None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(r.detail(), "Image file not found on server");
+    assert_eq!(
+        t.get("/api/image/a%2Fb", None).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn image_served_with_content_type() {
+    let t = setup().await;
+    std::fs::create_dir_all(t.media("")).unwrap();
+    std::fs::write(t.media("x.webp"), b"RIFF").unwrap();
+    let r = t.get("/api/image/x.webp", None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["content-type"], "image/webp");
+    assert_eq!(r.body, b"RIFF");
+}
+
+#[tokio::test]
+async fn create_admin_only_once() {
+    let t = setup().await;
+    assert!(
+        beatify::create_admin(&t.state.db, "root", "root@test.com", "pw")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !beatify::create_admin(&t.state.db, "root2", "r2@test.com", "pw")
+            .await
+            .unwrap()
+    );
+    let tok = t.login("root", "pw").await.json()["access_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let me = t.me(&tok).await;
+    assert_eq!(me["role"], "admin");
+    assert_eq!(me["is_verified"], true);
+    // Admin sudah ada → user pertama yang register bukan admin lagi.
+    let r = t.register("a@test.com", "a", "pw").await;
+    assert_eq!(r.json()["role"], "user");
+}
+
+#[test]
+fn config_from_env() {
+    // Satu test untuk semua variabel env supaya tidak balapan dengan test lain.
+    unsafe {
+        std::env::remove_var("SECRET_KEY");
+    }
+    assert!(Config::from_env().is_err());
+    unsafe {
+        std::env::set_var("SECRET_KEY", SECRET);
+        std::env::set_var("PUBLIC_BASE_URL", "https://x.test/");
+        std::env::set_var("RESET_TOKEN_IN_RESPONSE", "true");
+    }
+    let c = Config::from_env().unwrap();
+    assert_eq!(c.base_url, "https://x.test");
+    assert!(c.reset_token_in_response);
+    assert_eq!(c.media_dir, std::path::PathBuf::from("media"));
+}
+
+#[tokio::test]
+async fn connect_file_database_runs_migrations() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}", dir.path().join("b.db").display());
+    let db = beatify::connect(&url).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn database_error_is_500_without_leaking() {
+    let t = setup().await;
+    sqlx::query("DROP TABLE playlist_songs")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    sqlx::query("DROP TABLE songs")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t.get("/api/songs", None).await;
+    assert_eq!(r.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(r.detail(), "Internal server error");
+}
+
+// ---------- Auth ----------
+
+#[tokio::test]
+async fn first_user_is_admin_second_is_regular() {
+    let t = setup().await;
+    let r = t.register("admin@test.com", "admin", "x").await;
+    assert_eq!(r.status, StatusCode::OK);
+    let j = r.json();
+    assert_eq!(
+        (j["role"].as_str(), j["is_verified"].as_bool()),
+        (Some("admin"), Some(true))
+    );
+    assert!(j.get("hashed_password").is_none());
+    let j = t.register("u@test.com", "u", "x").await.json();
+    assert_eq!(
+        (j["role"].as_str(), j["is_verified"].as_bool()),
+        (Some("user"), Some(false))
+    );
+    assert_eq!(j["profile_picture_url"], Value::Null);
+}
+
+#[tokio::test]
+async fn register_duplicates_and_validation() {
+    let t = setup().await;
+    t.register("a@test.com", "a", "x").await;
+    let r = t.register("a@test.com", "b", "x").await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Email already registered")
+    );
+    let r = t.register("b@test.com", "a", "x").await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Username already taken")
+    );
+    for bad in [
+        "no-at",
+        "@test.com",
+        "a@nodot",
+        "a@.com",
+        "a@b.",
+        "a b@test.com",
+    ] {
+        assert_eq!(
+            t.register(bad, "z", "x").await.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{bad}"
+        );
+    }
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/register",
+            None,
+            Some(json!({"email": "c@test.com"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(!r.detail().is_empty());
+}
+
+#[tokio::test]
+async fn login_success_and_failures() {
+    let t = setup().await;
+    t.register("a@test.com", "a", "secret").await;
+    let r = t.login("a", "secret").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["token_type"], "bearer");
+    for (u, p) in [("a", "wrong"), ("ghost", "secret")] {
+        let r = t.login(u, p).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(r.detail(), "Incorrect username or password");
+        assert_eq!(r.headers["www-authenticate"], "Bearer");
+    }
+    let bad_form = Request::post("/api/auth/login")
+        .body(Body::from("x"))
+        .unwrap();
+    assert_eq!(
+        t.send(bad_form).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+}
+
+#[tokio::test]
+async fn long_password_truncated_like_bcrypt() {
+    let t = setup().await;
+    let long = "p".repeat(100);
+    t.register("a@test.com", "a", &long).await;
+    assert_eq!(t.login("a", &"p".repeat(72)).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn bad_tokens_are_401() {
+    let t = setup().await;
+    t.register("a@test.com", "a", "x").await;
+    let r = t.get("/api/users/me", None).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::UNAUTHORIZED, "Not authenticated")
+    );
+    for tok in [
+        "garbage".to_string(),
+        token_for(Value::Null, 3600),    // sub kosong
+        token_for(json!("ghost"), 3600), // user tidak ada
+        token_for(json!("a"), -3600),    // kedaluwarsa
+    ] {
+        let r = t.get("/api/users/me", Some(&tok)).await;
+        assert_eq!(
+            (r.status, r.detail().as_str()),
+            (StatusCode::UNAUTHORIZED, "Could not validate credentials")
+        );
+    }
+    assert_eq!(
+        t.get("/api/users/me", Some(&token_for(json!("a"), 3600)))
+            .await
+            .status,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn forgot_and_reset_password_demo_mode() {
+    let t = setup().await;
+    t.register("a@test.com", "a", "old").await;
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/forgot-password",
+            None,
+            Some(json!({"email": "ghost@test.com"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["token"], Value::Null);
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/forgot-password",
+            None,
+            Some(json!({"email": "a@test.com"})),
+        )
+        .await;
+    let token = r.json()["token"].as_str().unwrap().to_string();
+    assert_eq!(token.len(), 6);
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/reset-password",
+            None,
+            Some(json!({"token": token, "new_password": "new"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["message"], "Password reset successfully");
+    assert_eq!(t.login("a", "new").await.status, StatusCode::OK);
+    // Token sekali pakai.
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/reset-password",
+            None,
+            Some(json!({"token": token, "new_password": "x"})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Invalid or expired token")
+    );
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/forgot-password",
+            None,
+            Some(json!({"email": "bad"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn forgot_password_production_hides_token() {
+    let t = setup_with(false).await;
+    t.register("a@test.com", "a", "old").await;
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/forgot-password",
+            None,
+            Some(json!({"email": "a@test.com"})),
+        )
+        .await;
+    assert_eq!(
+        r.json(),
+        json!({"message": "If this email exists, a reset token has been sent.", "token": null})
+    );
+    let token: String = sqlx::query_scalar("SELECT reset_token FROM users")
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(token.len(), 16);
+}
+
+#[tokio::test]
+async fn reset_password_expired_token() {
+    let t = setup().await;
+    t.register("a@test.com", "a", "old").await;
+    sqlx::query("UPDATE users SET reset_token = '123456', reset_token_expiry = 1")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t
+        .call(
+            "POST",
+            "/api/auth/reset-password",
+            None,
+            Some(json!({"token": "123456", "new_password": "n"})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Token has expired")
+    );
+}
+
+// ---------- Users ----------
+
+#[tokio::test]
+async fn me_returns_user() {
+    let t = setup().await;
+    let (a, u) = t.admin_and_user().await;
+    let me = t.me(&u).await;
+    assert_eq!(
+        (
+            me["username"].as_str(),
+            me["email"].as_str(),
+            me["role"].as_str()
+        ),
+        (Some("user1"), Some("user@test.com"), Some("user"))
+    );
+    assert_eq!(t.me(&a).await["role"], "admin");
+}
+
+#[tokio::test]
+async fn update_profile_rules() {
+    let t = setup().await;
+    let (_a, u) = t.admin_and_user().await;
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me",
+            Some(&u),
+            Some(json!({"username": "admin"})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Username already taken")
+    );
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me",
+            Some(&u),
+            Some(json!({"username": "user1", "email": "admin@test.com"})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Email already registered")
+    );
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me",
+            Some(&u),
+            Some(json!({"username": "user1", "email": "bad"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Email sama dengan milik sendiri: tidak dianggap bentrok.
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me",
+            Some(&u),
+            Some(json!({"username": "user1", "email": "user@test.com"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me",
+            Some(&u),
+            Some(json!({"username": "renamed", "email": "new@test.com"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(
+        (r.json()["username"].as_str(), r.json()["email"].as_str()),
+        (Some("renamed"), Some("new@test.com"))
+    );
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me",
+            Some(&t.user("z@test.com", "z", "z").await),
+            Some(json!({"username": "zz"})),
+        )
+        .await;
+    assert_eq!(r.json()["email"], "z@test.com");
+}
+
+#[tokio::test]
+async fn change_password() {
+    let t = setup().await;
+    let (_a, u) = t.admin_and_user().await;
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me/password",
+            Some(&u),
+            Some(json!({"current_password": "nope", "new_password": "n"})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Current password is incorrect")
+    );
+    let r = t
+        .call(
+            "PUT",
+            "/api/users/me/password",
+            Some(&u),
+            Some(json!({"current_password": "user123", "new_password": "n"})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(t.login("user1", "n").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn profile_picture_converted_to_webp_and_old_removed() {
+    let t = setup().await;
+    let (_a, u) = t.admin_and_user().await;
+    let r = t.upload_picture(&u, "image/png", &png(2000, 1000)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let url = r.json()["profile_picture_url"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let first = url.rsplit('/').next().unwrap().to_string();
+    assert!(url.starts_with(&format!("{BASE}/api/image/profile_")) && first.ends_with(".webp"));
+    let img = image::open(t.media(&first)).unwrap();
+    assert_eq!((img.width(), img.height()), (1024, 512));
+
+    let r = t.upload_picture(&u, "image/png", &png_rgba()).await;
+    let second = r.json()["profile_picture_url"]
+        .as_str()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(!t.media(&first).exists());
+    assert!(image::open(t.media(&second)).unwrap().color().has_alpha());
+    let img = t.get(&format!("/api/image/{second}"), None).await;
+    assert_eq!(img.headers["content-type"], "image/webp");
+}
+
+#[tokio::test]
+async fn profile_picture_rejections() {
+    let t = setup().await;
+    let (_a, u) = t.admin_and_user().await;
+    let r = t.upload_picture(&u, "text/plain", b"hello").await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "File provided is not an image")
+    );
+    let r = t.upload_picture(&u, "image/png", b"not really a png").await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (
+            StatusCode::BAD_REQUEST,
+            "File provided is not a valid image"
+        )
+    );
+    let r = t
+        .multipart(
+            "/api/users/me/picture",
+            Some(&u),
+            &[Part::text("other", "x")],
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "Field required: file")
+    );
+    let broken = Request::post("/api/users/me/picture")
+        .header(header::AUTHORIZATION, format!("Bearer {u}"))
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=zz")
+        .body(Body::from("--zz\r\nbroken"))
+        .unwrap();
+    assert_eq!(t.send(broken).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        t.multipart("/api/users/me/picture", None, &[]).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+// ---------- Admin: user ----------
+
+#[tokio::test]
+async fn admin_endpoints_require_admin() {
+    let t = setup().await;
+    let (_a, u) = t.admin_and_user().await;
+    for (m, uri, body) in [
+        ("GET", "/api/admin/users", None),
+        ("GET", "/api/admin/users/unverified", None),
+        ("PUT", "/api/admin/users/1/verify", None),
+        ("PUT", "/api/admin/users/1", Some(json!({}))),
+        ("GET", "/api/admin/songs", None),
+        ("PUT", "/api/admin/songs/1", Some(json!({}))),
+        ("DELETE", "/api/admin/songs/1", None),
+    ] {
+        assert_eq!(
+            t.call(m, uri, None, body.clone()).await.status,
+            StatusCode::UNAUTHORIZED,
+            "{uri}"
+        );
+        let r = t.call(m, uri, Some(&u), body).await;
+        assert_eq!(
+            (r.status, r.detail().as_str()),
+            (
+                StatusCode::FORBIDDEN,
+                "The user doesn't have enough privileges"
+            ),
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn admin_list_and_verify_users() {
+    let t = setup().await;
+    let (a, u) = t.admin_and_user().await;
+    t.upload_picture(&u, "image/png", &png(4, 4)).await;
+    let all = t.get("/api/admin/users", Some(&a)).await.json();
+    assert_eq!(all.as_array().unwrap().len(), 2);
+    let unv = t.get("/api/admin/users/unverified", Some(&a)).await.json();
+    assert_eq!(unv.as_array().unwrap().len(), 1);
+    assert!(
+        unv[0]["profile_picture_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(BASE)
+    );
+    let id = unv[0]["id"].as_i64().unwrap();
+
+    let r = t
+        .call(
+            "PUT",
+            &format!("/api/admin/users/{id}/verify"),
+            Some(&a),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["is_verified"], true);
+    assert!(r.json()["profile_picture_url"].is_string());
+    let r = t
+        .call(
+            "PUT",
+            &format!("/api/admin/users/{id}/verify"),
+            Some(&a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "User is already verified")
+    );
+    let r = t
+        .call("PUT", "/api/admin/users/999/verify", Some(&a), None)
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "User not found")
+    );
+    assert!(
+        t.get("/api/admin/users/unverified", Some(&a))
+            .await
+            .json()
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn admin_update_user() {
+    let t = setup().await;
+    let (a, u) = t.admin_and_user().await;
+    let id = t.me(&u).await["id"].as_i64().unwrap();
+    let put = |body: Value| {
+        let a = a.clone();
+        let t = &t;
+        async move {
+            t.call(
+                "PUT",
+                &format!("/api/admin/users/{id}"),
+                Some(&a),
+                Some(body),
+            )
+            .await
+        }
+    };
+    let r = put(json!({"username": "admin"})).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Username already taken")
+    );
+    let r = put(json!({"email": "admin@test.com"})).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Email already registered")
+    );
+    let r = put(json!({"email": "bad"})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = put(json!({"role": "superuser"})).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Invalid role")
+    );
+    // Kosong / sama dengan nilai sekarang = tidak berubah.
+    let r = put(json!({"username": "", "email": "user@test.com"})).await;
+    assert_eq!(
+        (r.json()["username"].as_str(), r.json()["email"].as_str()),
+        (Some("user1"), Some("user@test.com"))
+    );
+    let r = put(
+        json!({"username": "renamed", "email": "r@test.com", "role": "admin", "is_verified": true}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let j = r.json();
+    assert_eq!(
+        (
+            j["username"].as_str(),
+            j["email"].as_str(),
+            j["role"].as_str(),
+            j["is_verified"].as_bool()
+        ),
+        (
+            Some("renamed"),
+            Some("r@test.com"),
+            Some("admin"),
+            Some(true)
+        )
+    );
+    let r = t
+        .call("PUT", "/api/admin/users/999", Some(&a), Some(json!({})))
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+// ---------- Songs ----------
+
+#[tokio::test]
+async fn list_songs_public_with_pagination() {
+    let t = setup().await;
+    let a = t.admin().await;
+    assert_eq!(t.get("/api/songs", None).await.json(), json!([]));
+    for i in 0..3 {
+        t.upload_song(&a, &format!("S{i}"), None).await;
+    }
+    let all = t.get("/api/songs", None).await.json();
+    assert_eq!(all.as_array().unwrap().len(), 3);
+    let page = t.get("/api/songs?skip=1&limit=1", None).await.json();
+    assert_eq!(page[0]["title"], "S1");
+    assert_eq!(page.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn upload_permissions() {
+    let t = setup().await;
+    let (a, u) = t.admin_and_user().await;
+    assert_eq!(
+        t.multipart("/api/songs/upload", None, &[]).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = t.upload_song(&u, "x", None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.detail().contains("not verified"));
+    let id = t.me(&u).await["id"].as_i64().unwrap();
+    t.call(
+        "PUT",
+        &format!("/api/admin/users/{id}/verify"),
+        Some(&a),
+        None,
+    )
+    .await;
+    let r = t.upload_song(&u, "mine", None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["owner_id"], id);
+}
+
+#[tokio::test]
+async fn upload_song_stores_file_duration_and_cover() {
+    let t = setup().await;
+    let a = t.admin().await;
+    let r = t.upload_song(&a, "Song", Some(&png(32, 32))).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let j = r.json();
+    assert_eq!(
+        (
+            j["title"].as_str(),
+            j["artist"].as_str(),
+            j["album"].as_str()
+        ),
+        (Some("Song"), Some("Artist"), Some("Album"))
+    );
+    let id = j["id"].as_i64().unwrap();
+    assert_eq!(j["file_url"], format!("{BASE}/api/songs/stream/{id}"));
+    let cover = j["cover_image_url"].as_str().unwrap();
+    assert!(cover.starts_with(&format!("{BASE}/api/image/cover_")) && cover.ends_with(".webp"));
+
+    // Durasi dari frame MP3: 200 frame ≈ 5,2 detik.
+    let mp3 = mp3_bytes(200);
+    let r = t
+        .multipart(
+            "/api/songs/upload",
+            Some(&a),
+            &[
+                Part::text("title", "Long"),
+                Part::text("artist", "B"),
+                Part::file("audio_file", "X.MP3", "audio/mpeg", &mp3),
+            ],
+        )
+        .await;
+    assert_eq!(r.json()["duration"], 5);
+    assert_eq!(r.json()["album"], Value::Null);
+    assert_eq!(r.json()["cover_image_url"], Value::Null);
+}
+
+#[tokio::test]
+async fn upload_song_rejections() {
+    let t = setup().await;
+    let a = t.admin().await;
+    let r = t
+        .multipart(
+            "/api/songs/upload",
+            Some(&a),
+            &[
+                Part::text("title", "t"),
+                Part::text("artist", "a"),
+                Part::file("audio_file", "s.wav", "audio/wav", b"RIFF"),
+            ],
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (
+            StatusCode::BAD_REQUEST,
+            "Only MP3 files are supported for now"
+        )
+    );
+    let r = t
+        .multipart("/api/songs/upload", Some(&a), &[Part::text("artist", "a")])
+        .await;
+    assert_eq!(r.detail(), "Field required: title");
+    let r = t
+        .multipart(
+            "/api/songs/upload",
+            Some(&a),
+            &[Part::text("title", "t"), Part::text("artist", "a")],
+        )
+        .await;
+    assert_eq!(r.detail(), "Field required: audio_file");
+    let bad_utf8 = Part {
+        name: "title",
+        file_name: None,
+        content_type: None,
+        data: &[0xff, 0xfe],
+    };
+    let r = t
+        .multipart("/api/songs/upload", Some(&a), &[bad_utf8])
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "Invalid text field")
+    );
+    let mp3 = mp3_bytes(2);
+    let r = t
+        .multipart(
+            "/api/songs/upload",
+            Some(&a),
+            &[
+                Part::text("title", "t"),
+                Part::text("artist", "a"),
+                Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+                Part::file("cover_image", "c.html", "text/html", b"<script>"),
+            ],
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Cover image is not a valid image")
+    );
+    // Cover kosong (field dikirim tanpa isi) dianggap tidak ada.
+    let r = t
+        .multipart(
+            "/api/songs/upload",
+            Some(&a),
+            &[
+                Part::text("title", "t"),
+                Part::text("artist", "a"),
+                Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+                Part::file("cover_image", "", "application/octet-stream", b""),
+            ],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["cover_image_url"], Value::Null);
+}
+
+#[tokio::test]
+async fn upload_song_storage_failure() {
+    let t = setup().await;
+    let a = t.admin().await;
+    // MEDIA_DIR berupa file → folder tak bisa dibuat → 400 tanpa membocorkan path.
+    std::fs::write(t.dir.path().join("media"), b"x").unwrap();
+    let r = t.upload_song(&a, "x", None).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Failed to store audio file")
+    );
+}
+
+#[tokio::test]
+async fn stream_song_supports_range() {
+    let t = setup().await;
+    let a = t.admin().await;
+    let id = t.upload_song(&a, "S", None).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let r = t.get(&format!("/api/songs/stream/{id}"), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["content-type"], "audio/mpeg");
+    assert_eq!(r.body.len(), 4170);
+    let req = Request::get(format!("/api/songs/stream/{id}"))
+        .header(header::RANGE, "bytes=0-3")
+        .body(Body::empty())
+        .unwrap();
+    let r = t.send(req).await;
+    assert_eq!(r.status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(r.body, [0xFF, 0xFB, 0x90, 0x64]);
+
+    let r = t.get("/api/songs/stream/999", None).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "Song not found")
+    );
+    sqlx::query("UPDATE songs SET file_path = 'gone.mp3'")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t.get(&format!("/api/songs/stream/{id}"), None).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "Audio file not found on server")
+    );
+}
+
+// ---------- Playlists ----------
+
+#[tokio::test]
+async fn playlists_flow() {
+    let t = setup().await;
+    let (a, u) = t.admin_and_user().await;
+    assert_eq!(
+        t.get("/api/playlists", None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(t.get("/api/playlists", Some(&u)).await.json(), json!([]));
+
+    let p = t
+        .call(
+            "POST",
+            "/api/playlists",
+            Some(&u),
+            Some(json!({"name": "Fav"})),
+        )
+        .await
+        .json();
+    assert_eq!(
+        (p["name"].as_str(), p["songs"].clone()),
+        (Some("Fav"), json!([]))
+    );
+    let pid = p["id"].as_i64().unwrap();
+    t.call(
+        "POST",
+        "/api/playlists",
+        Some(&u),
+        Some(json!({"name": "Two"})),
+    )
+    .await;
+    t.call(
+        "POST",
+        "/api/playlists",
+        Some(&a),
+        Some(json!({"name": "Admin's"})),
+    )
+    .await;
+
+    let s1 = t.upload_song(&a, "A", Some(&png(4, 4))).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let s2 = t.upload_song(&a, "B", None).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let add = |pid: i64, sid: i64, tok: String| {
+        let t = &t;
+        async move {
+            t.call(
+                "POST",
+                &format!("/api/playlists/{pid}/songs/{sid}"),
+                Some(&tok),
+                None,
+            )
+            .await
+        }
+    };
+    assert_eq!(add(pid, s2, u.clone()).await.status, StatusCode::OK);
+    let r = add(pid, s1, u.clone()).await;
+    let titles: Vec<_> = r.json()["songs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(titles, ["B", "A"]); // urut sesuai waktu ditambahkan
+    assert!(
+        r.json()["songs"][1]["cover_image_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(BASE)
+    );
+
+    let r = add(pid, s1, u.clone()).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Song already in playlist")
+    );
+    let r = add(999, s1, u.clone()).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "Playlist not found")
+    );
+    assert_eq!(add(pid, 999, u.clone()).await.detail(), "Song not found");
+    assert_eq!(add(pid, s1, a.clone()).await.status, StatusCode::NOT_FOUND); // playlist milik orang lain
+
+    let mine = t.get("/api/playlists", Some(&u)).await.json();
+    assert_eq!(mine.as_array().unwrap().len(), 2);
+    assert_eq!(mine[0]["songs"].as_array().unwrap().len(), 2);
+    assert!(
+        mine[0]["songs"][0]["file_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(BASE)
+    );
+}
+
+// ---------- Admin: lagu ----------
+
+#[tokio::test]
+async fn admin_update_and_delete_song() {
+    let t = setup().await;
+    let (a, u) = t.admin_and_user().await;
+    let song = t.upload_song(&a, "Old", Some(&png(4, 4))).await.json();
+    let id = song["id"].as_i64().unwrap();
+    assert_eq!(
+        t.get("/api/admin/songs", Some(&a))
+            .await
+            .json()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let r = t
+        .call(
+            "PUT",
+            &format!("/api/admin/songs/{id}"),
+            Some(&a),
+            Some(json!({"title": "New"})),
+        )
+        .await;
+    assert_eq!(
+        (r.json()["title"].as_str(), r.json()["artist"].as_str()),
+        (Some("New"), Some("Artist"))
+    );
+    let r = t
+        .call(
+            "PUT",
+            &format!("/api/admin/songs/{id}"),
+            Some(&a),
+            Some(json!({"artist": "X", "album": "Y"})),
+        )
+        .await;
+    assert_eq!(
+        (
+            r.json()["title"].as_str(),
+            r.json()["artist"].as_str(),
+            r.json()["album"].as_str()
+        ),
+        (Some("New"), Some("X"), Some("Y"))
+    );
+    assert_eq!(
+        t.call("PUT", "/api/admin/songs/999", Some(&a), Some(json!({})))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+
+    let pid = t
+        .call(
+            "POST",
+            "/api/playlists",
+            Some(&u),
+            Some(json!({"name": "P"})),
+        )
+        .await
+        .json()["id"]
+        .as_i64()
+        .unwrap();
+    t.call(
+        "POST",
+        &format!("/api/playlists/{pid}/songs/{id}"),
+        Some(&u),
+        None,
+    )
+    .await;
+    let audio: String = sqlx::query_scalar("SELECT file_path FROM songs")
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    let cover = song["cover_image_url"]
+        .as_str()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(t.media(&audio).exists() && t.media(&cover).exists());
+
+    let r = t
+        .call("DELETE", &format!("/api/admin/songs/{id}"), Some(&a), None)
+        .await;
+    assert_eq!(r.json()["message"], "Song deleted successfully");
+    assert!(!t.media(&audio).exists() && !t.media(&cover).exists());
+    assert_eq!(
+        t.get("/api/playlists", Some(&u)).await.json()[0]["songs"],
+        json!([])
+    );
+    assert_eq!(
+        t.call("DELETE", &format!("/api/admin/songs/{id}"), Some(&a), None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}

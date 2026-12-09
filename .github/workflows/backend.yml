@@ -1,0 +1,57 @@
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+  pull_request:
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt, llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # Gate coverage 100% baris (main.rs = entrypoint CLI, dikecualikan).
+      - run: cargo llvm-cov --locked --ignore-filename-regex 'src/main.rs' --fail-under-lines 100
+
+  # Rilis (bukan pre-release) → binary dilampirkan ke rilis → home server menjemput lewat beatify-update.timer.
+  release:
+    if: github.event_name == 'release'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - run: cargo build --release --locked
+      - name: Lampirkan binary ke rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tar -czf beatify-x86_64-linux.tar.gz -C target/release beatify
+          sha256sum beatify-x86_64-linux.tar.gz > beatify-x86_64-linux.tar.gz.sha256
+          gh release upload "$TAG" beatify-x86_64-linux.tar.gz beatify-x86_64-linux.tar.gz.sha256 --clobber

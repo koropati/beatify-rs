@@ -1,0 +1,7 @@
+backend/target/
+backend/media/
+*.db
+*.db-shm
+*.db-wal
+.env
+.claude/

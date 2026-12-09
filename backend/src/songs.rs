@@ -1,0 +1,315 @@
+use axum::{
+    Json,
+    extract::{Multipart, Path, Query, Request, State},
+    http::StatusCode,
+    response::Response,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+use crate::{
+    ApiError, ApiResult, AppState, JsonIn, Message, auth::CurrentUser, err, media, message,
+};
+
+#[derive(FromRow)]
+pub struct Song {
+    id: i64,
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration: i64,
+    file_path: String,
+    cover_image_path: Option<String>,
+    owner_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub struct SongOut {
+    id: i64,
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration: i64,
+    file_url: String,
+    cover_image_url: Option<String>,
+    owner_id: Option<i64>,
+}
+
+impl AppState {
+    fn song_out(&self, s: Song) -> SongOut {
+        SongOut {
+            file_url: format!("{}/api/songs/stream/{}", self.cfg.base_url, s.id),
+            cover_image_url: s.cover_image_path.as_deref().map(|c| self.media_url(c)),
+            id: s.id,
+            title: s.title,
+            artist: s.artist,
+            album: s.album,
+            duration: s.duration,
+            owner_id: s.owner_id,
+        }
+    }
+
+    fn songs_out(&self, songs: Vec<Song>) -> Json<Vec<SongOut>> {
+        Json(songs.into_iter().map(|s| self.song_out(s)).collect())
+    }
+}
+
+fn song_not_found() -> ApiError {
+    err(StatusCode::NOT_FOUND, "Song not found")
+}
+
+async fn find_song(s: &AppState, id: i64) -> ApiResult<Song> {
+    sqlx::query_as("SELECT * FROM songs WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or_else(song_not_found)
+}
+
+#[derive(Deserialize)]
+pub struct Page {
+    skip: Option<i64>,
+    limit: Option<i64>,
+}
+
+pub async fn list(
+    State(s): State<AppState>,
+    Query(p): Query<Page>,
+) -> ApiResult<Json<Vec<SongOut>>> {
+    let songs = sqlx::query_as("SELECT * FROM songs ORDER BY id LIMIT ? OFFSET ?")
+        .bind(p.limit.unwrap_or(100))
+        .bind(p.skip.unwrap_or(0))
+        .fetch_all(&s.db)
+        .await?;
+    Ok(s.songs_out(songs))
+}
+
+pub async fn stream(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    req: Request,
+) -> ApiResult<Response> {
+    let song = find_song(&s, id).await?;
+    media::serve_file(req, s.cfg.media_dir.join(song.file_path))
+        .await
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "Audio file not found on server"))
+}
+
+pub async fn upload(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    mp: Multipart,
+) -> ApiResult<Json<SongOut>> {
+    u.require_verified()?;
+    let mut parts = media::read_multipart(mp).await?;
+    let title = media::text(media::required(&mut parts, "title")?)?;
+    let artist = media::text(media::required(&mut parts, "artist")?)?;
+    let album = parts.remove("album").map(media::text).transpose()?;
+    let audio = media::required(&mut parts, "audio_file")?;
+    if !audio
+        .file_name
+        .as_deref()
+        .unwrap_or_default()
+        .to_lowercase()
+        .ends_with(".mp3")
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "Only MP3 files are supported for now",
+        ));
+    }
+    let cover = parts.remove("cover_image").filter(|c| !c.data.is_empty());
+
+    let dir = s.cfg.media_dir.clone();
+    // Cover dikonversi ke WebP: lebih kecil, dan tidak ada file berekstensi sembarang yang disajikan.
+    let (duration, audio_name, cover_name) = tokio::task::spawn_blocking(move || {
+        let cover_name = match cover {
+            Some(c) => Some(
+                media::save_webp(&c.data, &dir, "cover")
+                    .ok_or("Cover image is not a valid image")?,
+            ),
+            None => None,
+        };
+        let duration = mp3_duration::from_read(&mut std::io::Cursor::new(&audio.data))
+            .map_or(0, |d| d.as_secs() as i64);
+        let audio_name = format!("song_{}.mp3", uuid::Uuid::new_v4());
+        std::fs::create_dir_all(&dir)
+            .and_then(|_| std::fs::write(dir.join(&audio_name), &audio.data))
+            .map_err(|e| {
+                tracing::error!("simpan audio: {e}");
+                "Failed to store audio file"
+            })?;
+        Ok::<_, &str>((duration, audio_name, cover_name))
+    })
+    .await
+    .unwrap()
+    .map_err(|m| err(StatusCode::BAD_REQUEST, m))?;
+
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO songs (title, artist, album, duration, file_path, cover_image_path, owner_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(title)
+    .bind(artist)
+    .bind(album)
+    .bind(duration)
+    .bind(audio_name)
+    .bind(cover_name)
+    .bind(u.id)
+    .fetch_one(&s.db)
+    .await?;
+    Ok(Json(s.song_out(find_song(&s, id).await?)))
+}
+
+// ---------- Playlist ----------
+
+#[derive(Serialize)]
+pub struct PlaylistOut {
+    id: i64,
+    name: String,
+    owner_id: i64,
+    songs: Vec<SongOut>,
+}
+
+async fn playlist_out(
+    s: &AppState,
+    id: i64,
+    name: String,
+    owner_id: i64,
+) -> ApiResult<PlaylistOut> {
+    let songs = sqlx::query_as(
+        "SELECT songs.* FROM songs JOIN playlist_songs ps ON ps.song_id = songs.id
+         WHERE ps.playlist_id = ? ORDER BY ps.position",
+    )
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(PlaylistOut {
+        id,
+        name,
+        owner_id,
+        songs: s.songs_out(songs).0,
+    })
+}
+
+pub async fn playlists(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+) -> ApiResult<Json<Vec<PlaylistOut>>> {
+    let rows: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id, name FROM playlists WHERE owner_id = ? ORDER BY id")
+            .bind(u.id)
+            .fetch_all(&s.db)
+            .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, name) in rows {
+        out.push(playlist_out(&s, id, name, u.id).await?);
+    }
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+pub struct CreatePlaylist {
+    name: String,
+}
+
+pub async fn create_playlist(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    JsonIn(req): JsonIn<CreatePlaylist>,
+) -> ApiResult<Json<PlaylistOut>> {
+    let id: i64 =
+        sqlx::query_scalar("INSERT INTO playlists (name, owner_id) VALUES (?, ?) RETURNING id")
+            .bind(&req.name)
+            .bind(u.id)
+            .fetch_one(&s.db)
+            .await?;
+    Ok(Json(PlaylistOut {
+        id,
+        name: req.name,
+        owner_id: u.id,
+        songs: vec![],
+    }))
+}
+
+pub async fn add_to_playlist(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    Path((playlist_id, song_id)): Path<(i64, i64)>,
+) -> ApiResult<Json<PlaylistOut>> {
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM playlists WHERE id = ? AND owner_id = ?")
+            .bind(playlist_id)
+            .bind(u.id)
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "Playlist not found"))?;
+    find_song(&s, song_id).await?;
+    let added =
+        sqlx::query("INSERT OR IGNORE INTO playlist_songs (playlist_id, song_id) VALUES (?, ?)")
+            .bind(playlist_id)
+            .bind(song_id)
+            .execute(&s.db)
+            .await?;
+    if added.rows_affected() == 0 {
+        return Err(err(StatusCode::BAD_REQUEST, "Song already in playlist"));
+    }
+    Ok(Json(playlist_out(&s, playlist_id, name, u.id).await?))
+}
+
+// ---------- Admin ----------
+
+pub async fn admin_list(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+) -> ApiResult<Json<Vec<SongOut>>> {
+    admin.require_admin()?;
+    let songs = sqlx::query_as("SELECT * FROM songs ORDER BY id")
+        .fetch_all(&s.db)
+        .await?;
+    Ok(s.songs_out(songs))
+}
+
+#[derive(Deserialize)]
+pub struct AdminUpdateSong {
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+}
+
+pub async fn admin_update(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    Path(id): Path<i64>,
+    JsonIn(req): JsonIn<AdminUpdateSong>,
+) -> ApiResult<Json<SongOut>> {
+    admin.require_admin()?;
+    find_song(&s, id).await?;
+    sqlx::query(
+        "UPDATE songs SET title = COALESCE(?, title), artist = COALESCE(?, artist), album = COALESCE(?, album) WHERE id = ?",
+    )
+    .bind(req.title)
+    .bind(req.artist)
+    .bind(req.album)
+    .bind(id)
+    .execute(&s.db)
+    .await?;
+    Ok(Json(s.song_out(find_song(&s, id).await?)))
+}
+
+pub async fn admin_delete(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Message>> {
+    admin.require_admin()?;
+    let song = find_song(&s, id).await?;
+    // playlist_songs ikut terhapus (ON DELETE CASCADE).
+    sqlx::query("DELETE FROM songs WHERE id = ?")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    media::remove(&s.cfg.media_dir, Some(&song.file_path)).await;
+    media::remove(&s.cfg.media_dir, song.cover_image_path.as_deref()).await;
+    Ok(message("Song deleted successfully"))
+}

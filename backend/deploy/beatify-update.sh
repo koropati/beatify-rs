@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Deploy pull-based: GitHub Actions melampirkan binary ke rilis, server ini yang menjemput.
+# Tidak ada port/kunci SSH yang dibuka untuk CI. Dijalankan beatify-update.timer (root).
+set -euo pipefail
+REPO=koropati/beatify-rs
+APP=/opt/beatify
+ASSET=beatify-x86_64-linux.tar.gz
+HEALTH=http://127.0.0.1:8100/
+
+# releases/latest tidak memuat pre-release, jadi tag -rc tidak ikut ter-deploy.
+tag=$(curl -fsSL https://api.github.com/repos/$REPO/releases/latest | jq -r .tag_name)
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag rilis tidak valid: $tag"; exit 1; }
+[[ $tag == "$(cat $APP/VERSION 2>/dev/null)" ]] && exit 0
+[[ $tag == "$(cat $APP/FAILED 2>/dev/null)" ]] && exit 0   # sudah pernah gagal, tunggu rilis berikutnya
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+url=https://github.com/$REPO/releases/download/$tag
+# Aset bisa belum ada beberapa menit setelah rilis dibuat (CI masih build): gagal di sini = coba lagi tick berikutnya.
+curl -fsSL -o "$tmp/$ASSET" "$url/$ASSET"
+curl -fsSL -o "$tmp/$ASSET.sha256" "$url/$ASSET.sha256"
+(cd "$tmp" && sha256sum --quiet -c "$ASSET.sha256")
+tar -xzf "$tmp/$ASSET" -C "$tmp" beatify
+
+[[ -x $APP/beatify ]] && cp -a $APP/beatify $APP/beatify.prev
+install -m 0755 "$tmp/beatify" $APP/beatify.new && mv -f $APP/beatify.new $APP/beatify
+systemctl restart beatify
+for _ in $(seq 20); do
+  if curl -fs -o /dev/null "$HEALTH"; then
+    echo "$tag" > $APP/VERSION; rm -f $APP/FAILED
+    echo "Beatify $tag terpasang."; exit 0
+  fi
+  sleep 1
+done
+
+echo "Beatify $tag gagal start, rollback ke versi sebelumnya."
+journalctl -u beatify -n 30 --no-pager || true
+echo "$tag" > $APP/FAILED
+if [[ -f $APP/beatify.prev ]]; then mv -f $APP/beatify.prev $APP/beatify; systemctl restart beatify; fi
+exit 1
