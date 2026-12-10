@@ -43,30 +43,29 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final q = _query;
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: TextField(
-            controller: _controller,
-            autofocus: MediaQuery.sizeOf(context).width >= Breakpoints.rail,
-            textInputAction: TextInputAction.search,
-            onChanged: _onChanged,
-            onSubmitted: (t) => setState(() => _query = t.trim()),
-            decoration: InputDecoration(
-              hintText: 'Cari lagu, artis, album, genre…',
-              prefixIcon: const Icon(Icons.search_rounded),
-              isDense: true,
-              suffixIcon: _controller.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Hapus',
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () {
-                        _controller.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
-            ),
+        // Tab utama (tanpa tombol kembali): jarak kiri = kanan = tepi konten.
+        titleSpacing: pad,
+        toolbarHeight: 72,
+        title: TextField(
+          controller: _controller,
+          autofocus: MediaQuery.sizeOf(context).width >= Breakpoints.rail,
+          textInputAction: TextInputAction.search,
+          onChanged: _onChanged,
+          onSubmitted: (t) => setState(() => _query = t.trim()),
+          decoration: InputDecoration(
+            hintText: 'Cari lagu, artis, album, genre…',
+            prefixIcon: const Icon(Icons.search_rounded),
+            isDense: true,
+            suffixIcon: _controller.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Hapus',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      _controller.clear();
+                      setState(() => _query = '');
+                    },
+                  ),
           ),
         ),
       ),
