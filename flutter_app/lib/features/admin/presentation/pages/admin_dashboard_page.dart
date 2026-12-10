@@ -4,6 +4,7 @@ import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
 import '../providers/admin_providers.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class AdminDashboardPage extends ConsumerWidget {
   const AdminDashboardPage({super.key});
@@ -13,24 +14,29 @@ class AdminDashboardPage extends ConsumerWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF121212),
+          backgroundColor: AppColors.background,
           elevation: 0,
           title: const Text(
             'Admin Dashboard',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
           ),
           bottom: const TabBar(
             labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFFB3B3B3),
-            indicatorColor: Color(0xFF1DB954),
-            tabs: [Tab(text: 'Pengguna'), Tab(text: 'Lagu Publik')],
+            unselectedLabelColor: AppColors.textMuted,
+            indicatorColor: AppColors.accent,
+            tabs: [
+              Tab(text: 'Pengguna'),
+              Tab(text: 'Lagu Publik'),
+            ],
           ),
         ),
-        body: const TabBarView(
-          children: [_UsersTab(), _SongsTab()],
-        ),
+        body: const TabBarView(children: [_UsersTab(), _SongsTab()]),
       ),
     );
   }
@@ -47,7 +53,7 @@ class _UsersTab extends ConsumerWidget {
 
     return usersAsync.when(
       data: (users) => RefreshIndicator(
-        color: const Color(0xFF1DB954),
+        color: AppColors.accent,
         onRefresh: () async => ref.invalidate(allUsersProvider),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
@@ -55,7 +61,9 @@ class _UsersTab extends ConsumerWidget {
           itemBuilder: (context, index) => _UserCard(user: users[index]),
         ),
       ),
-      loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF1DB954))),
+      loading: () => const Center(
+        child: CircularProgressIndicator(color: AppColors.accent),
+      ),
       error: (e, _) => _ErrorRetry(
         message: e.toString().replaceFirst('Exception: ', ''),
         onRetry: () => ref.invalidate(allUsersProvider),
@@ -74,21 +82,26 @@ class _UserCard extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF2A2A2A)),
+        border: Border.all(color: AppColors.surfaceHigh),
       ),
       child: Row(
         children: [
           CircleAvatar(
             radius: 22,
-            backgroundColor: const Color(0xFF282828),
+            backgroundColor: AppColors.surface,
             backgroundImage: user.profilePictureUrl != null
                 ? NetworkImage(user.profilePictureUrl!)
                 : null,
             child: user.profilePictureUrl == null
-                ? Text(user.username[0].toUpperCase(),
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
+                ? Text(
+                    user.username[0].toUpperCase(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
                 : null,
           ),
           const SizedBox(width: 12),
@@ -96,29 +109,46 @@ class _UserCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(user.username,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+                Text(
+                  user.username,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(user.email,
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 12),
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  user.email,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
                 const SizedBox(height: 6),
-                Row(children: [
-                  _Pill(
-                    label: user.role == 'admin' ? 'Admin' : 'User',
-                    color: user.role == 'admin' ? const Color(0xFF9C27B0) : const Color(0xFF4D4D4D),
-                  ),
-                  const SizedBox(width: 6),
-                  _Pill(
-                    label: user.isVerified ? 'Verified' : 'Unverified',
-                    color: user.isVerified ? const Color(0xFF1DB954) : const Color(0xFFB0772F),
-                  ),
-                ]),
+                Row(
+                  children: [
+                    _Pill(
+                      label: user.role == 'admin' ? 'Admin' : 'User',
+                      color: user.role == 'admin'
+                          ? const Color(0xFF9C27B0)
+                          : AppColors.border,
+                    ),
+                    const SizedBox(width: 6),
+                    _Pill(
+                      label: user.isVerified ? 'Verified' : 'Unverified',
+                      color: user.isVerified
+                          ? AppColors.accent
+                          : const Color(0xFFB0772F),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.edit_outlined, color: Color(0xFFB3B3B3)),
+            icon: const Icon(Icons.edit_outlined, color: AppColors.textMuted),
             onPressed: () => showDialog(
               context: context,
               builder: (_) => _EditUserDialog(user: user),
@@ -171,7 +201,9 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
       return;
     }
     setState(() => _saving = true);
-    final result = await ref.read(adminRepositoryProvider).updateUser(
+    final result = await ref
+        .read(adminRepositoryProvider)
+        .updateUser(
           widget.user.id,
           username: username,
           email: email,
@@ -191,7 +223,10 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
         ref.invalidate(unverifiedUsersProvider);
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pengguna diperbarui'), backgroundColor: Color(0xFF1DB954)),
+          const SnackBar(
+            content: Text('Pengguna diperbarui'),
+            backgroundColor: AppColors.accent,
+          ),
         );
       },
     );
@@ -200,7 +235,7 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF282828),
+      backgroundColor: AppColors.surface,
       title: const Text('Edit Pengguna', style: TextStyle(color: Colors.white)),
       content: SingleChildScrollView(
         child: Column(
@@ -212,7 +247,7 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _role,
-              dropdownColor: const Color(0xFF3E3E3E),
+              dropdownColor: AppColors.surfaceHigh,
               style: const TextStyle(color: Colors.white),
               decoration: _fieldDecoration('Role'),
               items: const [
@@ -224,8 +259,11 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
             const SizedBox(height: 4),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              activeThumbColor: const Color(0xFF1DB954),
-              title: const Text('Verified', style: TextStyle(color: Colors.white, fontSize: 14)),
+              activeThumbColor: AppColors.accent,
+              title: const Text(
+                'Verified',
+                style: TextStyle(color: Colors.white, fontSize: 14),
+              ),
               value: _isVerified,
               onChanged: (v) => setState(() => _isVerified = v),
             ),
@@ -235,18 +273,26 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+          child: const Text(
+            'Batal',
+            style: TextStyle(color: AppColors.textMuted),
+          ),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF1DB954),
+            backgroundColor: AppColors.accent,
             foregroundColor: Colors.black,
           ),
           onPressed: _saving ? null : _save,
           child: _saving
               ? const SizedBox(
-                  width: 18, height: 18,
-                  child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    color: Colors.black,
+                    strokeWidth: 2,
+                  ),
+                )
               : const Text('Simpan'),
         ),
       ],
@@ -267,12 +313,14 @@ class _SongsTab extends ConsumerWidget {
       data: (songs) {
         if (songs.isEmpty) {
           return const Center(
-            child: Text('Belum ada lagu publik.',
-                style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 14)),
+            child: Text(
+              'Belum ada lagu publik.',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+            ),
           );
         }
         return RefreshIndicator(
-          color: const Color(0xFF1DB954),
+          color: AppColors.accent,
           onRefresh: () async => ref.invalidate(allSongsAdminProvider),
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
@@ -281,7 +329,9 @@ class _SongsTab extends ConsumerWidget {
           ),
         );
       },
-      loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF1DB954))),
+      loading: () => const Center(
+        child: CircularProgressIndicator(color: AppColors.accent),
+      ),
       error: (e, _) => _ErrorRetry(
         message: e.toString().replaceFirst('Exception: ', ''),
         onRetry: () => ref.invalidate(allSongsAdminProvider),
@@ -303,8 +353,13 @@ class _AdminSongTile extends ConsumerWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: song.coverImageUrl != null
-                ? Image.network(song.coverImageUrl!, width: 48, height: 48, fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _placeholder())
+                ? Image.network(
+                    song.coverImageUrl!,
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => _placeholder(),
+                  )
                 : _placeholder(),
           ),
           const SizedBox(width: 12),
@@ -312,25 +367,46 @@ class _AdminSongTile extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(song.title,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  song.title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 const SizedBox(height: 2),
-                Text(song.artist,
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  song.artist,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.edit_outlined, color: Color(0xFFB3B3B3), size: 20),
+            icon: const Icon(
+              Icons.edit_outlined,
+              color: AppColors.textMuted,
+              size: 20,
+            ),
             onPressed: () => showDialog(
               context: context,
               builder: (_) => _EditSongDialog(song: song),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+            icon: const Icon(
+              Icons.delete_outline,
+              color: AppColors.danger,
+              size: 20,
+            ),
             onPressed: () => _confirmDelete(context, ref),
           ),
         ],
@@ -339,39 +415,57 @@ class _AdminSongTile extends ConsumerWidget {
   }
 
   Widget _placeholder() => Container(
-        width: 48, height: 48,
-        decoration: BoxDecoration(color: const Color(0xFF282828), borderRadius: BorderRadius.circular(4)),
-        child: const Icon(Icons.music_note, color: Color(0xFFB3B3B3)),
-      );
+    width: 48,
+    height: 48,
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: const Icon(Icons.music_note, color: AppColors.textMuted),
+  );
 
   void _confirmDelete(BuildContext context, WidgetRef ref) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF282828),
+        backgroundColor: AppColors.surface,
         title: const Text('Hapus Lagu', style: TextStyle(color: Colors.white)),
-        content: Text('Hapus "${song.title}" dari server? Tindakan ini permanen.',
-            style: const TextStyle(color: Color(0xFFB3B3B3))),
+        content: Text(
+          'Hapus "${song.title}" dari server? Tindakan ini permanen.',
+          style: const TextStyle(color: AppColors.textMuted),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
-              final result =
-                  await ref.read(adminRepositoryProvider).deleteSong(int.parse(song.id));
+              final result = await ref
+                  .read(adminRepositoryProvider)
+                  .deleteSong(int.parse(song.id));
               ref.invalidate(allSongsAdminProvider);
               ref.invalidate(onlineSongsProvider);
               if (ctx.mounted) Navigator.pop(ctx);
               result.fold(
                 (e) => messenger.showSnackBar(
-                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                  SnackBar(
+                    content: Text(e.toString().replaceFirst('Exception: ', '')),
+                  ),
                 ),
                 (_) => messenger.showSnackBar(
-                  const SnackBar(content: Text('Lagu dihapus'), backgroundColor: Color(0xFF1DB954)),
+                  const SnackBar(
+                    content: Text('Lagu dihapus'),
+                    backgroundColor: AppColors.accent,
+                  ),
                 ),
               );
             },
@@ -424,7 +518,9 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
     }
     setState(() => _saving = true);
     final album = _album.text.trim();
-    final result = await ref.read(adminRepositoryProvider).updateSong(
+    final result = await ref
+        .read(adminRepositoryProvider)
+        .updateSong(
           int.parse(widget.song.id),
           title: title,
           artist: artist,
@@ -443,7 +539,10 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
         ref.invalidate(onlineSongsProvider);
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Lagu diperbarui'), backgroundColor: Color(0xFF1DB954)),
+          const SnackBar(
+            content: Text('Lagu diperbarui'),
+            backgroundColor: AppColors.accent,
+          ),
         );
       },
     );
@@ -452,7 +551,7 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF282828),
+      backgroundColor: AppColors.surface,
       title: const Text('Edit Lagu', style: TextStyle(color: Colors.white)),
       content: SingleChildScrollView(
         child: Column(
@@ -469,18 +568,26 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+          child: const Text(
+            'Batal',
+            style: TextStyle(color: AppColors.textMuted),
+          ),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF1DB954),
+            backgroundColor: AppColors.accent,
             foregroundColor: Colors.black,
           ),
           onPressed: _saving ? null : _save,
           child: _saving
               ? const SizedBox(
-                  width: 18, height: 18,
-                  child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    color: Colors.black,
+                    strokeWidth: 2,
+                  ),
+                )
               : const Text('Simpan'),
         ),
       ],
@@ -491,16 +598,19 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
 // ── Shared widgets ────────────────────────────────────────────────────────────
 
 InputDecoration _fieldDecoration(String label) => InputDecoration(
-      labelText: label,
-      labelStyle: const TextStyle(color: Color(0xFFB3B3B3)),
-      filled: true,
-      fillColor: const Color(0xFF3E3E3E),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(4),
-        borderSide: const BorderSide(color: Color(0xFF1DB954), width: 2),
-      ),
-    );
+  labelText: label,
+  labelStyle: const TextStyle(color: AppColors.textMuted),
+  filled: true,
+  fillColor: AppColors.surfaceHigh,
+  border: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(4),
+    borderSide: BorderSide.none,
+  ),
+  focusedBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(4),
+    borderSide: const BorderSide(color: AppColors.accent, width: 2),
+  ),
+);
 
 class _DialogField extends StatelessWidget {
   const _DialogField({required this.controller, required this.label});
@@ -531,7 +641,14 @@ class _Pill extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -547,13 +664,20 @@ class _ErrorRetry extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB3B3B3), size: 48),
+          const Icon(Icons.error_outline, color: AppColors.textMuted, size: 48),
           const SizedBox(height: 12),
-          Text(message, style: const TextStyle(color: Color(0xFFB3B3B3)), textAlign: TextAlign.center),
+          Text(
+            message,
+            style: const TextStyle(color: AppColors.textMuted),
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 8),
           TextButton(
             onPressed: onRetry,
-            child: const Text('Coba lagi', style: TextStyle(color: Color(0xFF1DB954))),
+            child: const Text(
+              'Coba lagi',
+              style: TextStyle(color: AppColors.accent),
+            ),
           ),
         ],
       ),

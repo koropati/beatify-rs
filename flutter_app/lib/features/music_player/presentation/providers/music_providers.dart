@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
+import '../../domain/entities/album_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_song_override_entity.dart';
 import '../../data/datasources/music_remote_data_source.dart';
@@ -22,11 +23,13 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 
 // --- Core ---
 final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: AppConfig.baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 30),
-  ));
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: AppConfig.baseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
   dio.interceptors.add(AuthInterceptor(ref.read(secureStorageProvider)));
   dio.interceptors.add(LogInterceptor(requestBody: true, responseBody: true));
   return dio;
@@ -47,8 +50,8 @@ final localDataSourceProvider = Provider<MusicLocalDataSource>((ref) {
 
 final localSongOverrideDataSourceProvider =
     Provider<LocalSongOverrideDataSource>((ref) {
-  return LocalSongOverrideDataSourceImpl();
-});
+      return LocalSongOverrideDataSourceImpl();
+    });
 
 // --- Repository ---
 final musicRepositoryProvider = Provider<MusicRepositoryImpl>((ref) {
@@ -68,20 +71,21 @@ final getLocalSongsUseCaseProvider = Provider<GetLocalSongs>((ref) {
   return GetLocalSongs(ref.read(musicRepositoryProvider));
 });
 
-final getLocalSongOverridesUseCaseProvider =
-    Provider<GetLocalSongOverrides>((ref) {
+final getLocalSongOverridesUseCaseProvider = Provider<GetLocalSongOverrides>((
+  ref,
+) {
   return GetLocalSongOverrides(ref.read(musicRepositoryProvider));
 });
 
 final updateLocalSongMetadataUseCaseProvider =
     Provider<UpdateLocalSongMetadata>((ref) {
-  return UpdateLocalSongMetadata(ref.read(musicRepositoryProvider));
-});
+      return UpdateLocalSongMetadata(ref.read(musicRepositoryProvider));
+    });
 
 final uploadLocalSongToPublicUseCaseProvider =
     Provider<UploadLocalSongToPublic>((ref) {
-  return UploadLocalSongToPublic(ref.read(musicRepositoryProvider));
-});
+      return UploadLocalSongToPublic(ref.read(musicRepositoryProvider));
+    });
 
 final isLocalSongPublishedProvider = Provider<IsLocalSongPublished>((ref) {
   return IsLocalSongPublished();
@@ -93,6 +97,12 @@ final onlineSongsProvider = FutureProvider<List<SongEntity>>((ref) async {
   return result.fold((failure) => throw failure, (songs) => songs);
 });
 
+/// Album dari lagu online (dikelompokkan dari field `album`).
+final albumsProvider = Provider<List<AlbumEntity>>(
+  (ref) =>
+      AlbumEntity.group(ref.watch(onlineSongsProvider).valueOrNull ?? const []),
+);
+
 final localSongsProvider = FutureProvider<List<SongEntity>>((ref) async {
   final result = await ref.read(getLocalSongsUseCaseProvider).execute();
   return result.fold((failure) => throw failure, (songs) => songs);
@@ -100,9 +110,11 @@ final localSongsProvider = FutureProvider<List<SongEntity>>((ref) async {
 
 final localSongOverridesProvider =
     FutureProvider<List<LocalSongOverrideEntity>>((ref) async {
-  final result = await ref.read(getLocalSongOverridesUseCaseProvider).call();
-  return result.fold((failure) => throw failure, (overrides) => overrides);
-});
+      final result = await ref
+          .read(getLocalSongOverridesUseCaseProvider)
+          .call();
+      return result.fold((failure) => throw failure, (overrides) => overrides);
+    });
 
 /// Nama penyanyi unik (case-insensitive, terurut) dari lagu lokal & online,
 /// dipakai untuk saran autocomplete saat mengedit info lagu.
@@ -131,8 +143,9 @@ final playbackErrorProvider = StateProvider<String?>((ref) => null);
 
 /// Pushes edited metadata into the live player state so the mini player and
 /// player page reflect title/artist/cover changes immediately (without restart).
-final applySongMetadataUpdateProvider =
-    Provider<void Function(SongEntity)>((ref) {
+final applySongMetadataUpdateProvider = Provider<void Function(SongEntity)>((
+  ref,
+) {
   return (SongEntity updated) {
     final queue = ref.read(queueProvider);
     if (queue.any((s) => s.id == updated.id)) {
@@ -188,8 +201,8 @@ class AudioPlayerController {
         artUri: song.coverImagePath != null
             ? Uri.file(song.coverImagePath!)
             : (song.coverImageUrl != null
-                ? Uri.tryParse(song.coverImageUrl!)
-                : null),
+                  ? Uri.tryParse(song.coverImageUrl!)
+                  : null),
       ),
     );
   }

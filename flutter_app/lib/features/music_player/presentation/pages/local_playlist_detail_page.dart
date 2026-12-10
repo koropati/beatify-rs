@@ -6,6 +6,7 @@ import '../../domain/entities/local_playlist_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../providers/local_playlist_providers.dart';
 import '../providers/music_providers.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class LocalPlaylistDetailPage extends ConsumerWidget {
   const LocalPlaylistDetailPage({super.key, required this.playlist});
@@ -14,19 +15,21 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final playlistsAsync = ref.watch(localPlaylistsProvider);
-    final current = playlistsAsync.maybeWhen(
-      data: (list) => list.where((p) => p.id == playlist.id).firstOrNull,
-      orElse: () => null,
-    ) ?? playlist;
+    final current =
+        playlistsAsync.maybeWhen(
+          data: (list) => list.where((p) => p.id == playlist.id).firstOrNull,
+          orElse: () => null,
+        ) ??
+        playlist;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppColors.background,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 240,
             pinned: true,
-            backgroundColor: const Color(0xFF121212),
+            backgroundColor: AppColors.background,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back, color: Colors.white),
               onPressed: () => Navigator.pop(context),
@@ -47,7 +50,7 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Color(0xFF121212)],
+                        colors: [Colors.transparent, AppColors.background],
                         stops: [0.5, 1.0],
                       ),
                     ),
@@ -73,7 +76,10 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
                   const SizedBox(height: 4),
                   Text(
                     '${current.songs.length} lagu',
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 14),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 14,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   if (current.songs.isNotEmpty)
@@ -81,15 +87,21 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
                       children: [
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF1DB954),
+                            backgroundColor: AppColors.accent,
                             foregroundColor: Colors.black,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(50),
                             ),
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
+                            ),
                           ),
                           icon: const Icon(Icons.play_arrow),
-                          label: const Text('Play All', style: TextStyle(fontWeight: FontWeight.bold)),
+                          label: const Text(
+                            'Play All',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
                           onPressed: () {
                             ref
                                 .read(audioPlayerControllerProvider)
@@ -100,15 +112,19 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
                         const SizedBox(width: 12),
                         IconButton(
                           style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xFF282828),
+                            backgroundColor: AppColors.surface,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(50),
                             ),
                           ),
                           icon: const Icon(Icons.shuffle, color: Colors.white),
                           onPressed: () async {
-                            final shuffled = List<SongEntity>.from(current.songs)..shuffle();
-                            ref.read(audioPlayerControllerProvider).playQueue(shuffled, 0);
+                            final shuffled = List<SongEntity>.from(
+                              current.songs,
+                            )..shuffle();
+                            ref
+                                .read(audioPlayerControllerProvider)
+                                .playQueue(shuffled, 0);
                             Navigator.pop(context);
                           },
                         ),
@@ -124,16 +140,23 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.music_note, size: 64, color: Color(0xFF282828)),
+                    Icon(Icons.music_note, size: 64, color: AppColors.surface),
                     SizedBox(height: 12),
                     Text(
                       'Playlist masih kosong',
-                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     SizedBox(height: 4),
                     Text(
                       'Tambahkan lagu dari Library.',
-                      style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
@@ -168,11 +191,15 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
     }
     return Container(
       color: const Color(0xFF1A1A2E),
-      child: const Icon(Icons.queue_music, size: 80, color: Color(0xFF282828)),
+      child: const Icon(Icons.queue_music, size: 80, color: AppColors.surface),
     );
   }
 
-  void _showEditDialog(BuildContext context, WidgetRef ref, LocalPlaylistEntity current) {
+  void _showEditDialog(
+    BuildContext context,
+    WidgetRef ref,
+    LocalPlaylistEntity current,
+  ) {
     final nameController = TextEditingController(text: current.name);
     String? pickedPath;
 
@@ -180,14 +207,19 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
-          backgroundColor: const Color(0xFF282828),
-          title: const Text('Edit Playlist', style: TextStyle(color: Colors.white)),
+          backgroundColor: AppColors.surface,
+          title: const Text(
+            'Edit Playlist',
+            style: TextStyle(color: Colors.white),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               GestureDetector(
                 onTap: () async {
-                  final result = await FilePicker.platform.pickFiles(type: FileType.image);
+                  final result = await FilePicker.platform.pickFiles(
+                    type: FileType.image,
+                  );
                   if (result?.files.single.path != null) {
                     setState(() => pickedPath = result!.files.single.path);
                   }
@@ -196,12 +228,18 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF3E3E3E),
+                    color: AppColors.surfaceHigh,
                     borderRadius: BorderRadius.circular(8),
-                    image: _coverDecoration(pickedPath ?? current.coverImagePath),
+                    image: _coverDecoration(
+                      pickedPath ?? current.coverImagePath,
+                    ),
                   ),
                   child: (pickedPath == null && current.coverImagePath == null)
-                      ? const Icon(Icons.add_photo_alternate, color: Color(0xFFB3B3B3), size: 32)
+                      ? const Icon(
+                          Icons.add_photo_alternate,
+                          color: AppColors.textMuted,
+                          size: 32,
+                        )
                       : null,
                 ),
               ),
@@ -212,9 +250,9 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: 'Nama playlist',
-                  hintStyle: const TextStyle(color: Color(0xFF727272)),
+                  hintStyle: const TextStyle(color: AppColors.textSubtle),
                   filled: true,
-                  fillColor: const Color(0xFF3E3E3E),
+                  fillColor: AppColors.surfaceHigh,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(4),
                     borderSide: BorderSide.none,
@@ -226,25 +264,26 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+              child: const Text(
+                'Batal',
+                style: TextStyle(color: AppColors.textMuted),
+              ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF1DB954),
+                backgroundColor: AppColors.accent,
                 foregroundColor: Colors.black,
               ),
               onPressed: () async {
                 final name = nameController.text.trim();
                 if (name.isEmpty) return;
-                final result = await ref.read(updateLocalPlaylistUseCaseProvider).call(
-                      current.id,
-                      name: name,
-                      coverImagePath: pickedPath,
-                    );
+                final result = await ref
+                    .read(updateLocalPlaylistUseCaseProvider)
+                    .call(current.id, name: name, coverImagePath: pickedPath);
                 result.fold(
-                  (e) => ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Error: $e')),
-                  ),
+                  (e) => ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('Error: $e'))),
                   (_) => ref.invalidate(localPlaylistsProvider),
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
@@ -283,7 +322,9 @@ class _PlaylistSongTile extends ConsumerWidget {
     return InkWell(
       onTap: () {
         final idx = allSongs.indexWhere((s) => s.id == song.id);
-        ref.read(audioPlayerControllerProvider).playQueue(allSongs, idx == -1 ? 0 : idx);
+        ref
+            .read(audioPlayerControllerProvider)
+            .playQueue(allSongs, idx == -1 ? 0 : idx);
       },
       borderRadius: BorderRadius.circular(4),
       child: Padding(
@@ -294,10 +335,10 @@ class _PlaylistSongTile extends ConsumerWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: const Color(0xFF282828),
+                color: AppColors.surface,
                 borderRadius: BorderRadius.circular(4),
               ),
-              child: const Icon(Icons.music_note, color: Color(0xFFB3B3B3)),
+              child: const Icon(Icons.music_note, color: AppColors.textMuted),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -307,7 +348,7 @@ class _PlaylistSongTile extends ConsumerWidget {
                   Text(
                     song.title,
                     style: TextStyle(
-                      color: isPlaying ? const Color(0xFF1DB954) : Colors.white,
+                      color: isPlaying ? AppColors.accent : Colors.white,
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
                     ),
@@ -317,7 +358,10 @@ class _PlaylistSongTile extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Text(
                     song.artist,
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -327,10 +371,14 @@ class _PlaylistSongTile extends ConsumerWidget {
             if (isPlaying)
               const Padding(
                 padding: EdgeInsets.only(right: 4),
-                child: Icon(Icons.equalizer, color: Color(0xFF1DB954), size: 20),
+                child: Icon(Icons.equalizer, color: AppColors.accent, size: 20),
               ),
             IconButton(
-              icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFB3B3B3), size: 20),
+              icon: const Icon(
+                Icons.remove_circle_outline,
+                color: AppColors.textMuted,
+                size: 20,
+              ),
               onPressed: () => _confirmRemove(context, ref),
             ),
           ],
@@ -343,16 +391,19 @@ class _PlaylistSongTile extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF282828),
+        backgroundColor: AppColors.surface,
         title: const Text('Hapus lagu', style: TextStyle(color: Colors.white)),
         content: Text(
           'Hapus "${song.title}" dari playlist?',
-          style: const TextStyle(color: Color(0xFFB3B3B3)),
+          style: const TextStyle(color: AppColors.textMuted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -360,7 +411,9 @@ class _PlaylistSongTile extends ConsumerWidget {
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
-              await ref.read(removeSongFromPlaylistUseCaseProvider).call(playlistId, song.id);
+              await ref
+                  .read(removeSongFromPlaylistUseCaseProvider)
+                  .call(playlistId, song.id);
               ref.invalidate(localPlaylistsProvider);
               if (ctx.mounted) Navigator.pop(ctx);
             },

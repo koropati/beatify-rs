@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
@@ -12,14 +13,14 @@ class ProfilePage extends ConsumerWidget {
     final authState = ref.watch(authStateProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppColors.background,
       body: authState.when(
         data: (user) {
           if (user == null) return const Center(child: Text('Not logged in'));
           return CustomScrollView(
             slivers: [
               SliverAppBar(
-                backgroundColor: const Color(0xFF1A1A1A),
+                backgroundColor: AppColors.surface,
                 expandedHeight: 200,
                 pinned: true,
                 flexibleSpace: FlexibleSpaceBar(
@@ -28,7 +29,7 @@ class ProfilePage extends ConsumerWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0xFF1DB954), Color(0xFF121212)],
+                        colors: [AppColors.accent, AppColors.background],
                       ),
                     ),
                     child: Column(
@@ -41,7 +42,7 @@ class ProfilePage extends ConsumerWidget {
                             children: [
                               CircleAvatar(
                                 radius: 52,
-                                backgroundColor: const Color(0xFF282828),
+                                backgroundColor: AppColors.surface,
                                 backgroundImage: user.profilePictureUrl != null
                                     ? NetworkImage(user.profilePictureUrl!)
                                     : null,
@@ -62,7 +63,7 @@ class ProfilePage extends ConsumerWidget {
                                 child: Container(
                                   padding: const EdgeInsets.all(6),
                                   decoration: const BoxDecoration(
-                                    color: Color(0xFF1DB954),
+                                    color: AppColors.accent,
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(
@@ -107,13 +108,13 @@ class ProfilePage extends ConsumerWidget {
                         user.email,
                         style: const TextStyle(
                           fontSize: 14,
-                          color: Color(0xFFB3B3B3),
+                          color: AppColors.textMuted,
                         ),
                       ),
                       const SizedBox(height: 16),
                       _RoleBadge(role: user.role, isVerified: user.isVerified),
                       const SizedBox(height: 40),
-                      const Divider(color: Color(0xFF282828)),
+                      const Divider(color: AppColors.surface),
                       const SizedBox(height: 16),
                       _ProfileMenuItem(
                         icon: Icons.edit_outlined,
@@ -136,14 +137,14 @@ class ProfilePage extends ConsumerWidget {
                         onTap: () {},
                       ),
                       const SizedBox(height: 24),
-                      const Divider(color: Color(0xFF282828)),
+                      const Divider(color: AppColors.surface),
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.white,
-                            side: const BorderSide(color: Color(0xFF727272)),
+                            side: const BorderSide(color: AppColors.textSubtle),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: const StadiumBorder(),
                           ),
@@ -167,7 +168,7 @@ class ProfilePage extends ConsumerWidget {
           );
         },
         loading: () => const Center(
-          child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+          child: CircularProgressIndicator(color: AppColors.accent),
         ),
         error: (e, _) => Center(
           child: Text('Error: $e', style: const TextStyle(color: Colors.white)),
@@ -191,7 +192,7 @@ class ProfilePage extends ConsumerWidget {
       context: context,
       barrierDismissible: false,
       builder: (_) => const Center(
-        child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+        child: CircularProgressIndicator(color: AppColors.accent),
       ),
     );
     final upload = await ref
@@ -205,7 +206,7 @@ class ProfilePage extends ConsumerWidget {
       (_) => messenger.showSnackBar(
         const SnackBar(
           content: Text('Foto profil diperbarui!'),
-          backgroundColor: Color(0xFF1DB954),
+          backgroundColor: AppColors.accent,
         ),
       ),
     );
@@ -221,7 +222,7 @@ class ProfilePage extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF282828),
+        backgroundColor: AppColors.surface,
         title: const Text(
           'Edit Profile',
           style: TextStyle(color: Colors.white),
@@ -239,12 +240,12 @@ class ProfilePage extends ConsumerWidget {
             onPressed: () => Navigator.pop(ctx),
             child: const Text(
               'Cancel',
-              style: TextStyle(color: Color(0xFFB3B3B3)),
+              style: TextStyle(color: AppColors.textMuted),
             ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF1DB954),
+              backgroundColor: AppColors.accent,
               foregroundColor: Colors.black,
             ),
             onPressed: () async {
@@ -275,7 +276,7 @@ class ProfilePage extends ConsumerWidget {
                   (_) => ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Profile updated!'),
-                      backgroundColor: Color(0xFF1DB954),
+                      backgroundColor: AppColors.accent,
                     ),
                   ),
                 );
@@ -295,7 +296,7 @@ class ProfilePage extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF282828),
+        backgroundColor: AppColors.surface,
         title: const Text(
           'Change Password',
           style: TextStyle(color: Colors.white),
@@ -327,12 +328,12 @@ class ProfilePage extends ConsumerWidget {
             onPressed: () => Navigator.pop(ctx),
             child: const Text(
               'Cancel',
-              style: TextStyle(color: Color(0xFFB3B3B3)),
+              style: TextStyle(color: AppColors.textMuted),
             ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF1DB954),
+              backgroundColor: AppColors.accent,
               foregroundColor: Colors.black,
             ),
             onPressed: () async {
@@ -366,7 +367,7 @@ class ProfilePage extends ConsumerWidget {
                   (_) => ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Password changed successfully!'),
-                      backgroundColor: Color(0xFF1DB954),
+                      backgroundColor: AppColors.accent,
                     ),
                   ),
                 );
@@ -398,9 +399,9 @@ class _DialogTextField extends StatelessWidget {
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: Color(0xFF727272)),
+        labelStyle: const TextStyle(color: AppColors.textSubtle),
         filled: true,
-        fillColor: const Color(0xFF3E3E3E),
+        fillColor: AppColors.surfaceHigh,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(4),
           borderSide: BorderSide.none,
@@ -419,8 +420,8 @@ class _RoleBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color) = switch (role) {
       'admin' => ('Admin', const Color(0xFF9C27B0)),
-      _ when isVerified => ('Verified Creator', const Color(0xFF1DB954)),
-      _ => ('Listener', const Color(0xFF4D4D4D)),
+      _ when isVerified => ('Verified Creator', AppColors.accent),
+      _ => ('Listener', AppColors.border),
     };
 
     return Container(
@@ -461,7 +462,7 @@ class _ProfileMenuItem extends StatelessWidget {
         label,
         style: const TextStyle(color: Colors.white, fontSize: 15),
       ),
-      trailing: const Icon(Icons.chevron_right, color: Color(0xFFB3B3B3)),
+      trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
       onTap: onTap,
     );
   }

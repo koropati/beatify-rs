@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_providers.dart';
-import '../../../../core/widgets/max_width.dart';
+import '../../../../core/widgets/auth_shell.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class ResetPasswordPage extends ConsumerStatefulWidget {
   const ResetPasswordPage({super.key, this.demoToken});
@@ -72,7 +73,7 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Password reset successfully! Please log in.'),
-            backgroundColor: Color(0xFF1DB954),
+            backgroundColor: AppColors.accent,
           ),
         );
         Navigator.of(context).popUntil((route) => route.isFirst);
@@ -83,7 +84,7 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -92,8 +93,7 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: MaxWidth(
-        width: 440,
+      body: AuthShell(
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -101,7 +101,7 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 40),
-                const Icon(Icons.lock_open, color: Color(0xFF1DB954), size: 72),
+                const Icon(Icons.lock_open, color: AppColors.accent, size: 72),
                 const SizedBox(height: 24),
                 const Text(
                   'Reset Password',
@@ -118,16 +118,16 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
                     margin: const EdgeInsets.only(bottom: 16),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1DB954).withValues(alpha: 0.1),
+                      color: AppColors.accent.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: const Color(0xFF1DB954).withValues(alpha: 0.3),
+                        color: AppColors.accent.withValues(alpha: 0.3),
                       ),
                     ),
                     child: Text(
                       'Your reset token: ${widget.demoToken}\n(In production this would be sent via email)',
                       style: const TextStyle(
-                        color: Color(0xFF1DB954),
+                        color: AppColors.accent,
                         fontSize: 13,
                       ),
                       textAlign: TextAlign.center,
@@ -150,7 +150,7 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
                 const SizedBox(height: 32),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1DB954),
+                    backgroundColor: AppColors.accent,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: const StadiumBorder(),
@@ -200,17 +200,7 @@ class _ResetField extends StatelessWidget {
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: Color(0xFFB3B3B3)),
-        filled: true,
-        fillColor: const Color(0xFF2A2A2A),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: const BorderSide(color: Color(0xFF1DB954), width: 2),
-        ),
+        labelStyle: const TextStyle(color: AppColors.textMuted),
       ),
     );
   }

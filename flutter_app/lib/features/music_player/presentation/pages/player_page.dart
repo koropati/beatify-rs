@@ -1,234 +1,216 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
-import '../../domain/entities/song_entity.dart';
 import '../providers/music_providers.dart';
+import '../widgets/mini_player.dart' show SeekBar;
+import '../widgets/song_cover.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class PlayerPage extends ConsumerWidget {
   const PlayerPage({super.key});
 
-  Widget _albumArt(SongEntity song) {
-    const fallback = Icon(Icons.music_note, size: 80, color: Color(0xFFB3B3B3));
-    if (song.coverImageUrl != null) {
-      return Image.network(
-        song.coverImageUrl!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
-      );
-    }
-    final path = song.coverImagePath;
-    if (path != null && File(path).existsSync()) {
-      return Image.file(File(path), fit: BoxFit.cover);
-    }
-    return fallback;
-  }
-
-  String _formatDuration(Duration d) {
-    final m = d.inMinutes.remainder(60).toString();
-    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentSong = ref.watch(currentSongProvider);
+    final song = ref.watch(currentSongProvider);
     final isPlaying = ref.watch(isPlayingProvider);
-    final shuffleMode = ref.watch(shuffleModeProvider);
-    final repeatMode = ref.watch(repeatModeProvider);
-    final controller = ref.watch(audioPlayerControllerProvider);
-    final audioPlayer = ref.watch(audioPlayerProvider);
+    final shuffle = ref.watch(shuffleModeProvider);
+    final repeat = ref.watch(repeatModeProvider);
+    final c = ref.read(audioPlayerControllerProvider);
 
-    if (currentSong == null) {
+    final appBar = AppBar(
+      backgroundColor: Colors.transparent,
+      leading: IconButton(
+        tooltip: 'Tutup',
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32),
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      centerTitle: true,
+      title: Text(
+        song?.album?.isNotEmpty == true ? song!.album! : 'SEDANG DIPUTAR',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: AppColors.textMuted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 1.5,
+        ),
+      ),
+    );
+
+    if (song == null) {
       return Scaffold(
-        backgroundColor: const Color(0xFF121212),
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          leading: IconButton(
-            icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 32),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ),
-        body: const Center(
-          child: Text('No song playing', style: TextStyle(color: Color(0xFFB3B3B3))),
-        ),
+        appBar: appBar,
+        body: const Center(child: Text('Tidak ada lagu yang diputar')),
       );
     }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF121212),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 32),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Column(
-          children: [
-            Text(
-              'NOW PLAYING',
-              style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 11, letterSpacing: 1.5),
-            ),
-          ],
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.more_vert, color: Colors.white),
-            onPressed: () {},
+    final art = Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.accent.withValues(alpha: 0.18),
+            blurRadius: 60,
+            offset: const Offset(0, 20),
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          children: [
-            const SizedBox(height: 24),
-            // Album art
-            Expanded(
-              flex: 5,
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF282828),
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: const [
-                        BoxShadow(color: Colors.black54, blurRadius: 40, offset: Offset(0, 16)),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: _albumArt(currentSong),
-                    ),
-                  ),
-                ),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: SongCover(
+          url: song.coverImageUrl,
+          path: song.coverImagePath,
+          radius: 20,
+        ),
+      ),
+    );
+
+    final controls = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                song.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
+              const SizedBox(height: 4),
+              Text(
+                song.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const SeekBar(),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            IconButton(
+              tooltip: 'Acak',
+              isSelected: shuffle,
+              color: AppColors.textMuted,
+              selectedIcon: const Icon(
+                Icons.shuffle_rounded,
+                color: AppColors.accent,
+              ),
+              icon: const Icon(Icons.shuffle_rounded),
+              onPressed: c.toggleShuffle,
             ),
-            const SizedBox(height: 32),
-            // Song info + heart
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentSong.title,
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        currentSong.artist,
-                        style: const TextStyle(fontSize: 15, color: Color(0xFFB3B3B3)),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.favorite_border, color: Color(0xFFB3B3B3), size: 26),
-                  onPressed: () {},
-                ),
-              ],
+            IconButton(
+              tooltip: 'Sebelumnya',
+              iconSize: 40,
+              icon: const Icon(Icons.skip_previous_rounded),
+              onPressed: c.skipPrevious,
             ),
-            const SizedBox(height: 20),
-            // Progress bar
-            StreamBuilder<Duration>(
-              stream: audioPlayer.positionStream,
-              builder: (context, snapshot) {
-                final position = snapshot.data ?? Duration.zero;
-                final duration = audioPlayer.duration ?? Duration.zero;
-                final progress = duration.inMilliseconds > 0
-                    ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
-                    : 0.0;
-                return Column(
-                  children: [
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 3,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                        activeTrackColor: Colors.white,
-                        inactiveTrackColor: const Color(0xFF4D4D4D),
-                        thumbColor: Colors.white,
-                        overlayColor: Colors.white24,
-                      ),
-                      child: Slider(
-                        value: progress,
-                        onChanged: (value) {
-                          final ms = (value * duration.inMilliseconds).toInt();
-                          audioPlayer.seek(Duration(milliseconds: ms));
-                        },
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+            IconButton.filled(
+              tooltip: isPlaying ? 'Jeda' : 'Putar',
+              iconSize: 40,
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: AppColors.onAccent,
+                fixedSize: const Size.square(72),
+              ),
+              icon: Icon(
+                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              ),
+              onPressed: () => isPlaying ? c.pause() : c.resume(),
+            ),
+            IconButton(
+              tooltip: 'Berikutnya',
+              iconSize: 40,
+              icon: const Icon(Icons.skip_next_rounded),
+              onPressed: c.skipNext,
+            ),
+            IconButton(
+              tooltip: 'Ulangi',
+              isSelected: repeat != LoopMode.off,
+              color: AppColors.textMuted,
+              selectedIcon: Icon(
+                repeat == LoopMode.one
+                    ? Icons.repeat_one_rounded
+                    : Icons.repeat_rounded,
+                color: AppColors.accent,
+              ),
+              icon: const Icon(Icons.repeat_rounded),
+              onPressed: c.toggleRepeat,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return Scaffold(
+      appBar: appBar,
+      extendBodyBehindAppBar: true,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.surfaceHigh, AppColors.background],
+          ),
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Landscape / layar lebar: cover kiri, kontrol kanan.
+              if (box.maxWidth >= Breakpoints.rail ||
+                  box.maxWidth > box.maxHeight * 1.2) {
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1000),
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(_formatDuration(position),
-                              style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
-                          Text(_formatDuration(duration),
-                              style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
+                          Flexible(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: 440,
+                                maxHeight: box.maxHeight - 64,
+                              ),
+                              child: art,
+                            ),
+                          ),
+                          const SizedBox(width: 40),
+                          Expanded(child: controls),
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 );
-              },
-            ),
-            const SizedBox(height: 16),
-            // Controls
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                IconButton(
-                  icon: Icon(
-                    Icons.shuffle,
-                    color: shuffleMode ? const Color(0xFF1DB954) : const Color(0xFFB3B3B3),
-                    size: 24,
-                  ),
-                  onPressed: () => controller.toggleShuffle(),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.skip_previous, color: Colors.white, size: 36),
-                  onPressed: () => controller.skipPrevious(),
-                ),
-                GestureDetector(
-                  onTap: () => isPlaying ? controller.pause() : controller.resume(),
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                    child: Icon(
-                      isPlaying ? Icons.pause : Icons.play_arrow,
-                      color: Colors.black,
-                      size: 36,
-                    ),
+              }
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(32, 64, 32, 24),
+                          child: Center(child: art),
+                        ),
+                      ),
+                      controls,
+                      const SizedBox(height: 32),
+                    ],
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.skip_next, color: Colors.white, size: 36),
-                  onPressed: () => controller.skipNext(),
-                ),
-                IconButton(
-                  icon: Icon(
-                    repeatMode == LoopMode.one ? Icons.repeat_one : Icons.repeat,
-                    color: repeatMode != LoopMode.off ? const Color(0xFF1DB954) : const Color(0xFFB3B3B3),
-                    size: 24,
-                  ),
-                  onPressed: () => controller.toggleRepeat(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );

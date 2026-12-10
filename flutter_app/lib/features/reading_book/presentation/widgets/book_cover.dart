@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
+import '../../../../core/theme/app_theme.dart';
 
 /// Renders the first page of a PDF as a book cover. Results are cached in memory
 /// (per file path) and renders are serialised, so each book is rendered once and
@@ -80,12 +81,15 @@ class _BookCoverState extends State<BookCover> {
   Widget build(BuildContext context) {
     if (!_done) {
       return const ColoredBox(
-        color: Color(0xFF282828),
+        color: AppColors.surface,
         child: Center(
           child: SizedBox(
             width: 18,
             height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1DB954)),
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.accent,
+            ),
           ),
         ),
       );
@@ -93,8 +97,10 @@ class _BookCoverState extends State<BookCover> {
     final bytes = _bytes;
     if (bytes == null) {
       return const ColoredBox(
-        color: Color(0xFF282828),
-        child: Center(child: Icon(Icons.picture_as_pdf, color: Color(0xFFE91E63))),
+        color: AppColors.surface,
+        child: Center(
+          child: Icon(Icons.picture_as_pdf, color: Color(0xFFE91E63)),
+        ),
       );
     }
     return Image.memory(bytes, fit: widget.fit, gaplessPlayback: true);

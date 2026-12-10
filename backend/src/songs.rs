@@ -106,18 +106,18 @@ pub async fn upload(
     let artist = media::text(media::required(&mut parts, "artist")?)?;
     let album = parts.remove("album").map(media::text).transpose()?;
     let audio = media::required(&mut parts, "audio_file")?;
-    if !audio
+    let ext = audio
         .file_name
         .as_deref()
-        .unwrap_or_default()
-        .to_lowercase()
-        .ends_with(".mp3")
-    {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "Only MP3 files are supported for now",
-        ));
-    }
+        .and_then(|n| n.rsplit_once('.'))
+        .map(|(_, e)| e.to_lowercase())
+        .filter(|e| e == "mp3" || e == "opus")
+        .ok_or_else(|| {
+            err(
+                StatusCode::BAD_REQUEST,
+                "Only MP3 and Opus files are supported",
+            )
+        })?;
     let cover = parts.remove("cover_image").filter(|c| !c.data.is_empty());
 
     let dir = s.cfg.media_dir.clone();
@@ -130,9 +130,13 @@ pub async fn upload(
             ),
             None => None,
         };
-        let duration = mp3_duration::from_read(&mut std::io::Cursor::new(&audio.data))
-            .map_or(0, |d| d.as_secs() as i64);
-        let audio_name = format!("song_{}.mp3", uuid::Uuid::new_v4());
+        let duration = if ext == "opus" {
+            opus_duration(&audio.data)
+        } else {
+            mp3_duration::from_read(&mut std::io::Cursor::new(&audio.data))
+                .map_or(0, |d| d.as_secs() as i64)
+        };
+        let audio_name = format!("song_{}.{ext}", uuid::Uuid::new_v4());
         std::fs::create_dir_all(&dir)
             .and_then(|_| std::fs::write(dir.join(&audio_name), &audio.data))
             .map_err(|e| {
@@ -159,6 +163,27 @@ pub async fn upload(
     .fetch_one(&s.db)
     .await?;
     Ok(Json(s.song_out(find_song(&s, id).await?)))
+}
+
+/// Durasi Ogg Opus (detik): granule position halaman Ogg terakhir dikurangi pre-skip,
+/// selalu pada 48 kHz. 0 bila bukan Ogg Opus yang valid.
+fn opus_duration(data: &[u8]) -> i64 {
+    let find = |pat: &[u8]| data.windows(pat.len()).position(|w| w == pat);
+    let (Some(head), Some(last)) = (
+        find(b"OpusHead"),
+        data.windows(4).rposition(|w| w == b"OggS"),
+    ) else {
+        return 0;
+    };
+    let (Some(pre_skip), Some(granule)) = (
+        data.get(head + 10..head + 12),
+        data.get(last + 6..last + 14),
+    ) else {
+        return 0;
+    };
+    let pre_skip = u16::from_le_bytes([pre_skip[0], pre_skip[1]]) as u64;
+    let granule = u64::from_le_bytes(granule.try_into().unwrap());
+    (granule.saturating_sub(pre_skip) / 48_000) as i64
 }
 
 // ---------- Playlist ----------

@@ -5,6 +5,7 @@ import '../../domain/entities/book_file_entity.dart';
 import '../providers/reading_book_providers.dart';
 import '../widgets/book_cover.dart';
 import 'book_reader_page.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class ReadingBookPage extends ConsumerStatefulWidget {
   const ReadingBookPage({super.key});
@@ -15,7 +16,10 @@ class ReadingBookPage extends ConsumerStatefulWidget {
 
 class _ReadingBookPageState extends ConsumerState<ReadingBookPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController = TabController(length: 3, vsync: this);
+  late final TabController _tabController = TabController(
+    length: 3,
+    vsync: this,
+  );
 
   @override
   void initState() {
@@ -33,9 +37,9 @@ class _ReadingBookPageState extends ConsumerState<ReadingBookPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: AppColors.background,
         elevation: 0,
         title: const Text(
           'Reading',
@@ -57,17 +61,19 @@ class _ReadingBookPageState extends ConsumerState<ReadingBookPage>
                     isList ? Icons.grid_view : Icons.view_list,
                     color: Colors.white,
                   ),
-                  onPressed: () => ref.read(bookViewModeProvider.notifier).state =
-                      isList ? BookViewMode.grid : BookViewMode.list,
+                  onPressed: () =>
+                      ref.read(bookViewModeProvider.notifier).state = isList
+                      ? BookViewMode.grid
+                      : BookViewMode.list,
                 );
               },
             ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: const Color(0xFF1DB954),
+          indicatorColor: AppColors.accent,
           labelColor: Colors.white,
-          unselectedLabelColor: const Color(0xFFB3B3B3),
+          unselectedLabelColor: AppColors.textMuted,
           tabs: const [
             Tab(text: 'Galeri Buku'),
             Tab(text: 'Favorit'),
@@ -121,12 +127,12 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
         onChanged: (v) => ref.read(bookSearchQueryProvider.notifier).state = v,
         decoration: InputDecoration(
           hintText: 'Cari buku atau file...',
-          hintStyle: const TextStyle(color: Color(0xFF727272)),
-          prefixIcon: const Icon(Icons.search, color: Color(0xFFB3B3B3)),
+          hintStyle: const TextStyle(color: AppColors.textSubtle),
+          prefixIcon: const Icon(Icons.search, color: AppColors.textMuted),
           suffixIcon: query.isEmpty
               ? null
               : IconButton(
-                  icon: const Icon(Icons.clear, color: Color(0xFFB3B3B3)),
+                  icon: const Icon(Icons.clear, color: AppColors.textMuted),
                   onPressed: () {
                     _controller.clear();
                     ref.read(bookSearchQueryProvider.notifier).state = '';
@@ -145,12 +151,18 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
   }
 }
 
-Future<void> _openBook(BuildContext context, WidgetRef ref, BookEntity book) async {
-  final lastPage = await Navigator.of(context).push<int>(
-    MaterialPageRoute(builder: (_) => BookReaderPage(book: book)),
-  );
+Future<void> _openBook(
+  BuildContext context,
+  WidgetRef ref,
+  BookEntity book,
+) async {
+  final lastPage = await Navigator.of(
+    context,
+  ).push<int>(MaterialPageRoute(builder: (_) => BookReaderPage(book: book)));
   if (lastPage != null && lastPage != book.lastPage) {
-    await ref.read(bookGalleryControllerProvider).updateProgress(book.id, lastPage);
+    await ref
+        .read(bookGalleryControllerProvider)
+        .updateProgress(book.id, lastPage);
   }
 }
 
@@ -166,20 +178,23 @@ class _GalleryTab extends ConsumerWidget {
         if (books.isEmpty) {
           return _EmptyState(
             icon: searching ? Icons.search_off : Icons.menu_book_outlined,
-            message: searching ? 'Tidak ada buku cocok' : 'Belum ada buku di galeri',
+            message: searching
+                ? 'Tidak ada buku cocok'
+                : 'Belum ada buku di galeri',
             hint: searching
                 ? 'Coba kata kunci lain'
                 : 'Tambahkan PDF dari tab Galeri File',
           );
         }
         return RefreshIndicator(
-          color: const Color(0xFF1DB954),
+          color: AppColors.accent,
           onRefresh: () async => ref.invalidate(bookGalleryProvider),
           child: _BookCollection(books: books),
         );
       },
       loading: () => const _Loading(),
-      error: (e, _) => _ErrorState(onRetry: () => ref.invalidate(bookGalleryProvider)),
+      error: (e, _) =>
+          _ErrorState(onRetry: () => ref.invalidate(bookGalleryProvider)),
     );
   }
 }
@@ -196,14 +211,19 @@ class _FavoritesTab extends ConsumerWidget {
         if (books.isEmpty) {
           return _EmptyState(
             icon: searching ? Icons.search_off : Icons.favorite_border,
-            message: searching ? 'Tidak ada favorit cocok' : 'Belum ada buku favorit',
-            hint: searching ? 'Coba kata kunci lain' : 'Tandai buku dengan ikon hati',
+            message: searching
+                ? 'Tidak ada favorit cocok'
+                : 'Belum ada buku favorit',
+            hint: searching
+                ? 'Coba kata kunci lain'
+                : 'Tandai buku dengan ikon hati',
           );
         }
         return _BookCollection(books: books);
       },
       loading: () => const _Loading(),
-      error: (e, _) => _ErrorState(onRetry: () => ref.invalidate(bookGalleryProvider)),
+      error: (e, _) =>
+          _ErrorState(onRetry: () => ref.invalidate(bookGalleryProvider)),
     );
   }
 }
@@ -256,7 +276,10 @@ void _showBookActions(BuildContext context, WidgetRef ref, BookEntity book) {
               book.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           ListTile(
@@ -274,8 +297,14 @@ void _showBookActions(BuildContext context, WidgetRef ref, BookEntity book) {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.delete_outline, color: Color(0xFFB3B3B3)),
-            title: const Text('Hapus dari galeri', style: TextStyle(color: Colors.white)),
+            leading: const Icon(
+              Icons.delete_outline,
+              color: AppColors.textMuted,
+            ),
+            title: const Text(
+              'Hapus dari galeri',
+              style: TextStyle(color: Colors.white),
+            ),
             onTap: () {
               controller.removeFromGallery(book.id);
               Navigator.of(sheetContext).pop();
@@ -308,7 +337,11 @@ class _BookGridTile extends ConsumerWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
                       boxShadow: const [
-                        BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 3)),
+                        BoxShadow(
+                          color: Colors.black54,
+                          blurRadius: 6,
+                          offset: Offset(0, 3),
+                        ),
                       ],
                     ),
                     child: ClipRRect(
@@ -321,7 +354,8 @@ class _BookGridTile extends ConsumerWidget {
                   top: 4,
                   right: 4,
                   child: GestureDetector(
-                    onTap: () => controller.toggleFavorite(book.id, !book.isFavorite),
+                    onTap: () =>
+                        controller.toggleFavorite(book.id, !book.isFavorite),
                     child: Container(
                       padding: const EdgeInsets.all(4),
                       decoration: const BoxDecoration(
@@ -329,9 +363,13 @@ class _BookGridTile extends ConsumerWidget {
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        book.isFavorite ? Icons.favorite : Icons.favorite_border,
+                        book.isFavorite
+                            ? Icons.favorite
+                            : Icons.favorite_border,
                         size: 16,
-                        color: book.isFavorite ? const Color(0xFFE91E63) : Colors.white,
+                        color: book.isFavorite
+                            ? const Color(0xFFE91E63)
+                            : Colors.white,
                       ),
                     ),
                   ),
@@ -352,7 +390,7 @@ class _BookGridTile extends ConsumerWidget {
           ),
           Text(
             book.lastPage > 0 ? 'Hal. ${book.lastPage + 1}' : 'Belum dibaca',
-            style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 11),
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
           ),
         ],
       ),
@@ -377,7 +415,9 @@ class _FileGalleryTab extends ConsumerWidget {
         if (files.isEmpty) {
           return _EmptyState(
             icon: searching ? Icons.search_off : Icons.folder_open,
-            message: searching ? 'Tidak ada file cocok' : 'Tidak ada PDF ditemukan',
+            message: searching
+                ? 'Tidak ada file cocok'
+                : 'Tidak ada PDF ditemukan',
             hint: searching
                 ? 'Coba kata kunci lain'
                 : 'Tarik ke bawah untuk memindai ulang',
@@ -385,7 +425,7 @@ class _FileGalleryTab extends ConsumerWidget {
           );
         }
         return RefreshIndicator(
-          color: const Color(0xFF1DB954),
+          color: AppColors.accent,
           onRefresh: () async => ref.invalidate(deviceBookFilesProvider),
           child: ListView.builder(
             padding: const EdgeInsets.all(16),
@@ -398,7 +438,8 @@ class _FileGalleryTab extends ConsumerWidget {
         );
       },
       loading: () => const _Loading(),
-      error: (e, _) => _ErrorState(onRetry: () => ref.invalidate(deviceBookFilesProvider)),
+      error: (e, _) =>
+          _ErrorState(onRetry: () => ref.invalidate(deviceBookFilesProvider)),
     );
   }
 }
@@ -428,11 +469,14 @@ class _BookTile extends ConsumerWidget {
           book.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         subtitle: Text(
           book.lastPage > 0 ? 'Halaman ${book.lastPage + 1}' : 'Belum dibaca',
-          style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 12),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
         ),
         onTap: () => _openBook(context, ref, book),
         trailing: Row(
@@ -441,12 +485,18 @@ class _BookTile extends ConsumerWidget {
             IconButton(
               icon: Icon(
                 book.isFavorite ? Icons.favorite : Icons.favorite_border,
-                color: book.isFavorite ? const Color(0xFFE91E63) : const Color(0xFFB3B3B3),
+                color: book.isFavorite
+                    ? const Color(0xFFE91E63)
+                    : AppColors.textMuted,
               ),
-              onPressed: () => controller.toggleFavorite(book.id, !book.isFavorite),
+              onPressed: () =>
+                  controller.toggleFavorite(book.id, !book.isFavorite),
             ),
             IconButton(
-              icon: const Icon(Icons.delete_outline, color: Color(0xFFB3B3B3)),
+              icon: const Icon(
+                Icons.delete_outline,
+                color: AppColors.textMuted,
+              ),
               onPressed: () => controller.removeFromGallery(book.id),
             ),
           ],
@@ -484,18 +534,25 @@ class _FileTile extends ConsumerWidget {
         ),
         subtitle: Text(
           _size(file.sizeBytes),
-          style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 12),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
         ),
         trailing: alreadyAdded
-            ? const Icon(Icons.check_circle, color: Color(0xFF1DB954))
+            ? const Icon(Icons.check_circle, color: AppColors.accent)
             : IconButton(
-                icon: const Icon(Icons.add_circle_outline, color: Color(0xFF1DB954)),
+                icon: const Icon(
+                  Icons.add_circle_outline,
+                  color: AppColors.accent,
+                ),
                 tooltip: 'Tambah ke Galeri Buku',
                 onPressed: () async {
-                  await ref.read(bookGalleryControllerProvider).addToGallery(file);
+                  await ref
+                      .read(bookGalleryControllerProvider)
+                      .addToGallery(file);
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Ditambahkan ke Galeri Buku')),
+                      const SnackBar(
+                        content: Text('Ditambahkan ke Galeri Buku'),
+                      ),
                     );
                   }
                 },
@@ -509,7 +566,7 @@ class _Loading extends StatelessWidget {
   const _Loading();
   @override
   Widget build(BuildContext context) =>
-      const Center(child: CircularProgressIndicator(color: Color(0xFF1DB954)));
+      const Center(child: CircularProgressIndicator(color: AppColors.accent));
 }
 
 class _EmptyState extends StatelessWidget {
@@ -530,17 +587,23 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 64, color: const Color(0xFFB3B3B3)),
+          Icon(icon, size: 64, color: AppColors.textMuted),
           const SizedBox(height: 16),
-          Text(message, style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 16)),
+          Text(
+            message,
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 16),
+          ),
           const SizedBox(height: 8),
-          Text(hint, style: const TextStyle(color: Color(0xFF727272), fontSize: 13)),
+          Text(
+            hint,
+            style: const TextStyle(color: AppColors.textSubtle, fontSize: 13),
+          ),
         ],
       ),
     );
     if (onRefresh == null) return content;
     return RefreshIndicator(
-      color: const Color(0xFF1DB954),
+      color: AppColors.accent,
       onRefresh: () async => onRefresh!(),
       child: ListView(children: [SizedBox(height: 240, child: content)]),
     );
@@ -557,13 +620,19 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB3B3B3), size: 48),
+          const Icon(Icons.error_outline, color: AppColors.textMuted, size: 48),
           const SizedBox(height: 12),
-          const Text('Terjadi kesalahan', style: TextStyle(color: Colors.white, fontSize: 16)),
+          const Text(
+            'Terjadi kesalahan',
+            style: TextStyle(color: Colors.white, fontSize: 16),
+          ),
           const SizedBox(height: 8),
           TextButton(
             onPressed: onRetry,
-            child: const Text('Coba lagi', style: TextStyle(color: Color(0xFF1DB954))),
+            child: const Text(
+              'Coba lagi',
+              style: TextStyle(color: AppColors.accent),
+            ),
           ),
         ],
       ),

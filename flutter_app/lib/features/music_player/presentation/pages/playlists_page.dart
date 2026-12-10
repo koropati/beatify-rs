@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/music_providers.dart';
+import '../../../../core/theme/app_theme.dart';
 
 final playlistsProvider = FutureProvider((ref) async {
   final dio = ref.read(dioProvider);
@@ -16,15 +17,19 @@ class PlaylistsPage extends ConsumerWidget {
     final playlistsAsync = ref.watch(playlistsProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppColors.background,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            backgroundColor: const Color(0xFF121212),
+            backgroundColor: AppColors.background,
             floating: true,
             title: const Text(
               'Playlists',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
             ),
             actions: [
               IconButton(
@@ -41,16 +46,27 @@ class PlaylistsPage extends ConsumerWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.queue_music, size: 72, color: Color(0xFF282828)),
+                        Icon(
+                          Icons.queue_music,
+                          size: 72,
+                          color: AppColors.surface,
+                        ),
                         SizedBox(height: 16),
                         Text(
                           'No playlists yet',
-                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         SizedBox(height: 8),
                         Text(
                           'Create your first playlist.',
-                          style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 14),
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 14,
+                          ),
                         ),
                       ],
                     ),
@@ -58,21 +74,30 @@ class PlaylistsPage extends ConsumerWidget {
                 );
               }
               return SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) => _PlaylistTile(playlist: playlists[index]),
+                    (context, index) =>
+                        _PlaylistTile(playlist: playlists[index]),
                     childCount: playlists.length,
                   ),
                 ),
               );
             },
             loading: () => const SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator(color: Color(0xFF1DB954))),
+              child: Center(
+                child: CircularProgressIndicator(color: AppColors.accent),
+              ),
             ),
             error: (e, _) => SliverFillRemaining(
               child: Center(
-                child: Text('Error: $e', style: const TextStyle(color: Color(0xFFB3B3B3))),
+                child: Text(
+                  'Error: $e',
+                  style: const TextStyle(color: AppColors.textMuted),
+                ),
               ),
             ),
           ),
@@ -86,17 +111,20 @@ class PlaylistsPage extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF282828),
-        title: const Text('New Playlist', style: TextStyle(color: Colors.white)),
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'New Playlist',
+          style: TextStyle(color: Colors.white),
+        ),
         content: TextField(
           controller: controller,
           autofocus: true,
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
             hintText: 'Playlist name',
-            hintStyle: const TextStyle(color: Color(0xFF727272)),
+            hintStyle: const TextStyle(color: AppColors.textSubtle),
             filled: true,
-            fillColor: const Color(0xFF3E3E3E),
+            fillColor: AppColors.surfaceHigh,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(4),
               borderSide: BorderSide.none,
@@ -106,10 +134,16 @@ class PlaylistsPage extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFFB3B3B3))),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1DB954), foregroundColor: Colors.black),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: Colors.black,
+            ),
             onPressed: () async {
               if (controller.text.isNotEmpty) {
                 try {
@@ -152,10 +186,14 @@ class _PlaylistTile extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: const Color(0xFF282828),
+                color: AppColors.surface,
                 borderRadius: BorderRadius.circular(4),
               ),
-              child: const Icon(Icons.queue_music, color: Color(0xFF1DB954), size: 28),
+              child: const Icon(
+                Icons.queue_music,
+                color: AppColors.accent,
+                size: 28,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -164,19 +202,26 @@ class _PlaylistTile extends StatelessWidget {
                 children: [
                   Text(
                     playlist['name'] ?? '',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'Playlist • $songCount songs',
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.more_vert, color: Color(0xFFB3B3B3), size: 20),
+            const Icon(Icons.more_vert, color: AppColors.textMuted, size: 20),
           ],
         ),
       ),

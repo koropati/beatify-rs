@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_providers.dart';
 import 'register_page.dart';
 import 'forgot_password_page.dart';
-import '../../../../core/widgets/max_width.dart';
+import '../../../../core/widgets/auth_shell.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -28,9 +29,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final authState = ref.watch(authStateProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
-      body: MaxWidth(
-        width: 440,
+      backgroundColor: AppColors.background,
+      body: AuthShell(
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -62,7 +62,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 const SizedBox(height: 8),
                 const Text(
                   'Millions of songs. Free on Beatify.',
-                  style: TextStyle(fontSize: 14, color: Color(0xFFB3B3B3)),
+                  style: TextStyle(fontSize: 14, color: AppColors.textMuted),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 48),
@@ -88,7 +88,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     child: const Text(
                       'Forgot password?',
-                      style: TextStyle(color: Color(0xFF1DB954), fontSize: 13),
+                      style: TextStyle(color: AppColors.accent, fontSize: 13),
                     ),
                   ),
                 ),
@@ -101,7 +101,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         '',
                       ),
                       style: const TextStyle(
-                        color: Color(0xFFE57373),
+                        color: AppColors.danger,
                         fontSize: 13,
                       ),
                       textAlign: TextAlign.center,
@@ -110,7 +110,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 const SizedBox(height: 24),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1DB954),
+                    backgroundColor: AppColors.accent,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: const StadiumBorder(),
@@ -148,7 +148,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       padding: EdgeInsets.symmetric(horizontal: 16),
                       child: Text(
                         'or',
-                        style: TextStyle(color: Color(0xFFB3B3B3)),
+                        style: TextStyle(color: AppColors.textMuted),
                       ),
                     ),
                     Expanded(child: Divider(color: Colors.grey.shade800)),
@@ -202,17 +202,7 @@ class _SpotifyTextField extends StatelessWidget {
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: Color(0xFFB3B3B3)),
-        filled: true,
-        fillColor: const Color(0xFF2A2A2A),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: const BorderSide(color: Color(0xFF1DB954), width: 2),
-        ),
+        labelStyle: const TextStyle(color: AppColors.textMuted),
       ),
     );
   }

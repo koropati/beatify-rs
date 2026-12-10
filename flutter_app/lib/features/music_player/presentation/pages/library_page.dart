@@ -7,6 +7,7 @@ import '../providers/local_playlist_providers.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_playlist_entity.dart';
 import 'local_playlist_detail_page.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
@@ -40,13 +41,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: AppColors.background,
         elevation: 0,
         title: const Text(
           'Your Library',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
         actions: [
           if (_currentTab == 1)
@@ -58,8 +63,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
         bottom: TabBar(
           controller: _tabController,
           labelColor: Colors.white,
-          unselectedLabelColor: const Color(0xFFB3B3B3),
-          indicatorColor: const Color(0xFF1DB954),
+          unselectedLabelColor: AppColors.textMuted,
+          indicatorColor: AppColors.accent,
           indicatorWeight: 2,
           tabs: const [
             Tab(text: 'Lagu'),
@@ -82,14 +87,19 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
-          backgroundColor: const Color(0xFF282828),
-          title: const Text('Playlist Baru', style: TextStyle(color: Colors.white)),
+          backgroundColor: AppColors.surface,
+          title: const Text(
+            'Playlist Baru',
+            style: TextStyle(color: Colors.white),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               GestureDetector(
                 onTap: () async {
-                  final result = await FilePicker.platform.pickFiles(type: FileType.image);
+                  final result = await FilePicker.platform.pickFiles(
+                    type: FileType.image,
+                  );
                   if (result?.files.single.path != null) {
                     setState(() => pickedPath = result!.files.single.path);
                   }
@@ -98,7 +108,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF3E3E3E),
+                    color: AppColors.surfaceHigh,
                     borderRadius: BorderRadius.circular(8),
                     image: pickedPath != null
                         ? DecorationImage(
@@ -108,8 +118,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
                         : null,
                   ),
                   child: pickedPath == null
-                      ? const Icon(Icons.add_photo_alternate,
-                          color: Color(0xFFB3B3B3), size: 32)
+                      ? const Icon(
+                          Icons.add_photo_alternate,
+                          color: AppColors.textMuted,
+                          size: 32,
+                        )
                       : null,
                 ),
               ),
@@ -120,9 +133,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: 'Nama playlist',
-                  hintStyle: const TextStyle(color: Color(0xFF727272)),
+                  hintStyle: const TextStyle(color: AppColors.textSubtle),
                   filled: true,
-                  fillColor: const Color(0xFF3E3E3E),
+                  fillColor: AppColors.surfaceHigh,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(4),
                     borderSide: BorderSide.none,
@@ -134,11 +147,14 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+              child: const Text(
+                'Batal',
+                style: TextStyle(color: AppColors.textMuted),
+              ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF1DB954),
+                backgroundColor: AppColors.accent,
                 foregroundColor: Colors.black,
               ),
               onPressed: () async {
@@ -148,9 +164,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
                     .read(createLocalPlaylistUseCaseProvider)
                     .call(name, coverImagePath: pickedPath);
                 result.fold(
-                  (e) => ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Error: $e')),
-                  ),
+                  (e) => ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('Error: $e'))),
                   (_) => ref.invalidate(localPlaylistsProvider),
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
@@ -180,17 +196,20 @@ class _SongsTab extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.library_music, size: 72, color: Color(0xFF282828)),
+                Icon(Icons.library_music, size: 72, color: AppColors.surface),
                 SizedBox(height: 16),
                 Text(
                   'Belum ada lagu lokal',
                   style: TextStyle(
-                      color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 SizedBox(height: 8),
                 Text(
                   'Tambahkan file audio ke perangkat untuk melihatnya di sini.',
-                  style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 14),
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 14),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -206,7 +225,10 @@ class _SongsTab extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
                   '${songs.length} lagu',
-                  style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                  ),
                 ),
               );
             }
@@ -215,20 +237,26 @@ class _SongsTab extends ConsumerWidget {
         );
       },
       loading: () => const Center(
-        child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+        child: CircularProgressIndicator(color: AppColors.accent),
       ),
       error: (e, _) => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, color: Color(0xFFB3B3B3), size: 48),
+            const Icon(
+              Icons.error_outline,
+              color: AppColors.textMuted,
+              size: 48,
+            ),
             const SizedBox(height: 12),
-            const Text('Gagal memuat musik lokal',
-                style: TextStyle(color: Colors.white, fontSize: 16)),
+            const Text(
+              'Gagal memuat musik lokal',
+              style: TextStyle(color: Colors.white, fontSize: 16),
+            ),
             const SizedBox(height: 8),
             Text(
               e.toString().replaceFirst('Exception: ', ''),
-              style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
               textAlign: TextAlign.center,
             ),
           ],
@@ -251,7 +279,9 @@ class _LocalSongTile extends ConsumerWidget {
     return InkWell(
       onTap: () {
         final idx = allSongs.indexWhere((s) => s.id == song.id);
-        ref.read(audioPlayerControllerProvider).playQueue(allSongs, idx == -1 ? 0 : idx);
+        ref
+            .read(audioPlayerControllerProvider)
+            .playQueue(allSongs, idx == -1 ? 0 : idx);
       },
       borderRadius: BorderRadius.circular(4),
       child: Padding(
@@ -267,7 +297,7 @@ class _LocalSongTile extends ConsumerWidget {
                   Text(
                     song.title,
                     style: TextStyle(
-                      color: isCurrentSong ? const Color(0xFF1DB954) : Colors.white,
+                      color: isCurrentSong ? AppColors.accent : Colors.white,
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
                     ),
@@ -277,7 +307,10 @@ class _LocalSongTile extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Text(
                     song.artist,
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -287,10 +320,14 @@ class _LocalSongTile extends ConsumerWidget {
             if (isCurrentSong)
               const Padding(
                 padding: EdgeInsets.only(right: 4),
-                child: Icon(Icons.equalizer, color: Color(0xFF1DB954), size: 20),
+                child: Icon(Icons.equalizer, color: AppColors.accent, size: 20),
               ),
             IconButton(
-              icon: const Icon(Icons.more_vert, color: Color(0xFFB3B3B3), size: 20),
+              icon: const Icon(
+                Icons.more_vert,
+                color: AppColors.textMuted,
+                size: 20,
+              ),
               onPressed: () => _showSongOptions(context, ref),
             ),
           ],
@@ -313,17 +350,17 @@ class _LocalSongTile extends ConsumerWidget {
       width: 52,
       height: 52,
       decoration: BoxDecoration(
-        color: const Color(0xFF282828),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: const Icon(Icons.music_note, color: Color(0xFFB3B3B3)),
+      child: const Icon(Icons.music_note, color: AppColors.textMuted),
     );
   }
 
   void _showSongOptions(BuildContext context, WidgetRef ref) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF282828),
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
@@ -365,18 +402,25 @@ class _LocalSongOptionsSheet extends ConsumerWidget {
               child: Text(
                 song.title,
                 style: const TextStyle(
-                    color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const Divider(color: Color(0xFF3E3E3E), height: 1),
+            const Divider(color: AppColors.surfaceHigh, height: 1),
             ListTile(
               leading: const Icon(Icons.edit_outlined, color: Colors.white),
-              title: const Text('Edit info lagu',
-                  style: TextStyle(color: Colors.white)),
-              subtitle: const Text('Ubah judul, penyanyi, album, cover',
-                  style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
+              title: const Text(
+                'Edit info lagu',
+                style: TextStyle(color: Colors.white),
+              ),
+              subtitle: const Text(
+                'Ubah judul, penyanyi, album, cover',
+                style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 _showEditDialog(context, ref);
@@ -384,19 +428,30 @@ class _LocalSongOptionsSheet extends ConsumerWidget {
             ),
             if (isPublished)
               const ListTile(
-                leading: Icon(Icons.cloud_done, color: Color(0xFF1DB954)),
-                title: Text('Sudah ada di publik',
-                    style: TextStyle(color: Color(0xFF1DB954))),
-                subtitle: Text('Lagu ini sudah tersedia di server',
-                    style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
+                leading: Icon(Icons.cloud_done, color: AppColors.accent),
+                title: Text(
+                  'Sudah ada di publik',
+                  style: TextStyle(color: AppColors.accent),
+                ),
+                subtitle: Text(
+                  'Lagu ini sudah tersedia di server',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                ),
               )
             else
               ListTile(
-                leading: const Icon(Icons.cloud_upload_outlined, color: Colors.white),
-                title: const Text('Upload ke publik',
-                    style: TextStyle(color: Colors.white)),
-                subtitle: const Text('Bagikan lagu ini ke server Beatify',
-                    style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
+                leading: const Icon(
+                  Icons.cloud_upload_outlined,
+                  color: Colors.white,
+                ),
+                title: const Text(
+                  'Upload ke publik',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Bagikan lagu ini ke server Beatify',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   _uploadToPublic(context, ref);
@@ -404,15 +459,19 @@ class _LocalSongOptionsSheet extends ConsumerWidget {
               ),
             ListTile(
               leading: const Icon(Icons.playlist_add, color: Colors.white),
-              title: const Text('Tambah ke playlist',
-                  style: TextStyle(color: Colors.white)),
+              title: const Text(
+                'Tambah ke playlist',
+                style: TextStyle(color: Colors.white),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 showModalBottomSheet(
                   context: context,
-                  backgroundColor: const Color(0xFF282828),
+                  backgroundColor: AppColors.surface,
                   shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(12),
+                    ),
                   ),
                   builder: (_) => _AddToPlaylistSheet(song: song),
                 );
@@ -430,17 +489,19 @@ class _LocalSongOptionsSheet extends ConsumerWidget {
       context: context,
       barrierDismissible: false,
       builder: (_) => const Center(
-        child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+        child: CircularProgressIndicator(color: AppColors.accent),
       ),
     );
-    final result =
-        await ref.read(uploadLocalSongToPublicUseCaseProvider).call(song);
+    final result = await ref
+        .read(uploadLocalSongToPublicUseCaseProvider)
+        .call(song);
     if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
     result.fold(
       (e) => messenger.showSnackBar(
         SnackBar(
           content: Text(
-              'Upload gagal: ${e.toString().replaceFirst('Exception: ', '')}'),
+            'Upload gagal: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
         ),
       ),
       (_) {
@@ -449,7 +510,7 @@ class _LocalSongOptionsSheet extends ConsumerWidget {
         messenger.showSnackBar(
           const SnackBar(
             content: Text('Berhasil di-upload ke publik!'),
-            backgroundColor: Color(0xFF1DB954),
+            backgroundColor: AppColors.accent,
           ),
         );
       },
@@ -516,7 +577,9 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
     }
     setState(() => _saving = true);
     final album = _albumController.text.trim();
-    final result = await ref.read(updateLocalSongMetadataUseCaseProvider).call(
+    final result = await ref
+        .read(updateLocalSongMetadataUseCaseProvider)
+        .call(
           widget.song.id,
           title: title,
           artist: artist,
@@ -527,9 +590,9 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
     await result.fold(
       (e) async {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
       },
       (_) async {
         ref.invalidate(localSongsProvider);
@@ -542,12 +605,14 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
               break;
             }
           }
-        } catch (_) {/* refresh failure shouldn't block the save UX */}
+        } catch (_) {
+          /* refresh failure shouldn't block the save UX */
+        }
         if (!mounted) return;
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Info lagu diperbarui')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Info lagu diperbarui')));
       },
     );
   }
@@ -556,8 +621,11 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
   Widget build(BuildContext context) {
     final existingCover = widget.song.coverImagePath;
     return AlertDialog(
-      backgroundColor: const Color(0xFF282828),
-      title: const Text('Edit Info Lagu', style: TextStyle(color: Colors.white)),
+      backgroundColor: AppColors.surface,
+      title: const Text(
+        'Edit Info Lagu',
+        style: TextStyle(color: Colors.white),
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -568,15 +636,19 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
                 width: 96,
                 height: 96,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF3E3E3E),
+                  color: AppColors.surfaceHigh,
                   borderRadius: BorderRadius.circular(8),
                   image: _coverImage(existingCover),
                 ),
-                child: (_pickedCoverPath == null &&
+                child:
+                    (_pickedCoverPath == null &&
                         (existingCover == null ||
                             !File(existingCover).existsSync()))
-                    ? const Icon(Icons.add_photo_alternate,
-                        color: Color(0xFFB3B3B3), size: 32)
+                    ? const Icon(
+                        Icons.add_photo_alternate,
+                        color: AppColors.textMuted,
+                        size: 32,
+                      )
                     : null,
               ),
             ),
@@ -592,11 +664,14 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+          child: const Text(
+            'Batal',
+            style: TextStyle(color: AppColors.textMuted),
+          ),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF1DB954),
+            backgroundColor: AppColors.accent,
             foregroundColor: Colors.black,
           ),
           onPressed: _saving ? null : _save,
@@ -605,7 +680,9 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
-                      color: Colors.black, strokeWidth: 2),
+                    color: Colors.black,
+                    strokeWidth: 2,
+                  ),
                 )
               : const Text('Simpan'),
         ),
@@ -629,24 +706,27 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
     return null;
   }
 
-  Widget _editField(TextEditingController controller, String label,
-      {FocusNode? focusNode}) {
+  Widget _editField(
+    TextEditingController controller,
+    String label, {
+    FocusNode? focusNode,
+  }) {
     return TextField(
       controller: controller,
       focusNode: focusNode,
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: Color(0xFFB3B3B3)),
+        labelStyle: const TextStyle(color: AppColors.textMuted),
         filled: true,
-        fillColor: const Color(0xFF3E3E3E),
+        fillColor: AppColors.surfaceHigh,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(4),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(4),
-          borderSide: const BorderSide(color: Color(0xFF1DB954), width: 2),
+          borderSide: const BorderSide(color: AppColors.accent, width: 2),
         ),
       ),
     );
@@ -671,7 +751,7 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
       optionsViewBuilder: (context, onSelected, options) => Align(
         alignment: Alignment.topLeft,
         child: Material(
-          color: const Color(0xFF3E3E3E),
+          color: AppColors.surfaceHigh,
           elevation: 4,
           borderRadius: BorderRadius.circular(4),
           child: ConstrainedBox(
@@ -685,18 +765,25 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
                 return InkWell(
                   onTap: () => onSelected(option),
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
                     child: Row(
                       children: [
-                        const Icon(Icons.person_outline,
-                            color: Color(0xFFB3B3B3), size: 18),
+                        const Icon(
+                          Icons.person_outline,
+                          color: AppColors.textMuted,
+                          size: 18,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             option,
                             style: const TextStyle(
-                                color: Colors.white, fontSize: 14),
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -733,60 +820,80 @@ class _AddToPlaylistSheet extends ConsumerWidget {
             child: Text(
               song.title,
               style: const TextStyle(
-                  color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const Divider(color: Color(0xFF3E3E3E), height: 1),
+          const Divider(color: AppColors.surfaceHigh, height: 1),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Text('Tambah ke Playlist',
-                style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 13)),
+            child: Text(
+              'Tambah ke Playlist',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+            ),
           ),
           playlistsAsync.when(
             data: (playlists) {
               if (playlists.isEmpty) {
                 return const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('Belum ada playlist. Buat dulu di tab Playlist.',
-                      style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 13)),
+                  child: Text(
+                    'Belum ada playlist. Buat dulu di tab Playlist.',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  ),
                 );
               }
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: playlists
-                    .map((p) => ListTile(
-                          leading: _buildPlaylistThumb(p.coverImagePath),
-                          title: Text(p.name,
-                              style: const TextStyle(color: Colors.white, fontSize: 14)),
-                          subtitle: Text('${p.songs.length} lagu',
-                              style: const TextStyle(
-                                  color: Color(0xFFB3B3B3), fontSize: 12)),
-                          onTap: () async {
-                            final result = await ref
-                                .read(addSongToPlaylistUseCaseProvider)
-                                .call(p.id, song);
-                            ref.invalidate(localPlaylistsProvider);
-                            if (context.mounted) {
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(result.isRight()
+                    .map(
+                      (p) => ListTile(
+                        leading: _buildPlaylistThumb(p.coverImagePath),
+                        title: Text(
+                          p.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${p.songs.length} lagu',
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 12,
+                          ),
+                        ),
+                        onTap: () async {
+                          final result = await ref
+                              .read(addSongToPlaylistUseCaseProvider)
+                              .call(p.id, song);
+                          ref.invalidate(localPlaylistsProvider);
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  result.isRight()
                                       ? 'Ditambahkan ke "${p.name}"'
-                                      : 'Lagu sudah ada di playlist ini'),
-                                  duration: const Duration(seconds: 2),
+                                      : 'Lagu sudah ada di playlist ini',
                                 ),
-                              );
-                            }
-                          },
-                        ))
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    )
                     .toList(),
               );
             },
             loading: () => const Padding(
               padding: EdgeInsets.all(16),
-              child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+              child: CircularProgressIndicator(color: AppColors.accent),
             ),
             error: (_, stackTrace) => const SizedBox.shrink(),
           ),
@@ -809,10 +916,10 @@ class _AddToPlaylistSheet extends ConsumerWidget {
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: const Color(0xFF3E3E3E),
+        color: AppColors.surfaceHigh,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: const Icon(Icons.queue_music, color: Color(0xFF1DB954), size: 22),
+      child: const Icon(Icons.queue_music, color: AppColors.accent, size: 22),
     );
   }
 }
@@ -833,17 +940,20 @@ class _PlaylistsTab extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.queue_music, size: 72, color: Color(0xFF282828)),
+                Icon(Icons.queue_music, size: 72, color: AppColors.surface),
                 SizedBox(height: 16),
                 Text(
                   'Belum ada playlist',
                   style: TextStyle(
-                      color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 SizedBox(height: 8),
                 Text(
                   'Tekan + untuk membuat playlist baru.',
-                  style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 14),
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 14),
                 ),
               ],
             ),
@@ -857,11 +967,13 @@ class _PlaylistsTab extends ConsumerWidget {
         );
       },
       loading: () => const Center(
-        child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+        child: CircularProgressIndicator(color: AppColors.accent),
       ),
       error: (e, _) => Center(
-        child: Text('Error: $e',
-            style: const TextStyle(color: Color(0xFFB3B3B3))),
+        child: Text(
+          'Error: $e',
+          style: const TextStyle(color: AppColors.textMuted),
+        ),
       ),
     );
   }
@@ -894,22 +1006,30 @@ class _PlaylistTile extends ConsumerWidget {
                   Text(
                     playlist.name,
                     style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15),
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'Playlist • ${playlist.songs.length} lagu',
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
             ),
             IconButton(
-              icon: const Icon(Icons.more_vert, color: Color(0xFFB3B3B3), size: 20),
+              icon: const Icon(
+                Icons.more_vert,
+                color: AppColors.textMuted,
+                size: 20,
+              ),
               onPressed: () => _showOptions(context, ref),
             ),
           ],
@@ -932,17 +1052,17 @@ class _PlaylistTile extends ConsumerWidget {
       width: 52,
       height: 52,
       decoration: BoxDecoration(
-        color: const Color(0xFF282828),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: const Icon(Icons.queue_music, color: Color(0xFF1DB954), size: 28),
+      child: const Icon(Icons.queue_music, color: AppColors.accent, size: 28),
     );
   }
 
   void _showOptions(BuildContext context, WidgetRef ref) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF282828),
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
@@ -956,24 +1076,37 @@ class _PlaylistTile extends ConsumerWidget {
               child: Text(
                 playlist.name,
                 style: const TextStyle(
-                    color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-            const Divider(color: Color(0xFF3E3E3E), height: 1),
+            const Divider(color: AppColors.surfaceHigh, height: 1),
             ListTile(
               leading: const Icon(Icons.play_arrow, color: Colors.white),
-              title: const Text('Putar semua', style: TextStyle(color: Colors.white)),
+              title: const Text(
+                'Putar semua',
+                style: TextStyle(color: Colors.white),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 if (playlist.songs.isNotEmpty) {
-                  ref.read(audioPlayerControllerProvider).playQueue(playlist.songs, 0);
+                  ref
+                      .read(audioPlayerControllerProvider)
+                      .playQueue(playlist.songs, 0);
                 }
               },
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-              title: const Text('Hapus playlist',
-                  style: TextStyle(color: Colors.redAccent)),
+              leading: const Icon(
+                Icons.delete_outline,
+                color: AppColors.danger,
+              ),
+              title: const Text(
+                'Hapus playlist',
+                style: TextStyle(color: AppColors.danger),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 _confirmDelete(context, ref);
@@ -989,16 +1122,22 @@ class _PlaylistTile extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF282828),
-        title: const Text('Hapus Playlist', style: TextStyle(color: Colors.white)),
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Hapus Playlist',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Text(
           'Hapus "${playlist.name}"? Lagu di dalamnya tidak ikut terhapus.',
-          style: const TextStyle(color: Color(0xFFB3B3B3)),
+          style: const TextStyle(color: AppColors.textMuted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal', style: TextStyle(color: Color(0xFFB3B3B3))),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -1006,7 +1145,9 @@ class _PlaylistTile extends ConsumerWidget {
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
-              await ref.read(deleteLocalPlaylistUseCaseProvider).call(playlist.id);
+              await ref
+                  .read(deleteLocalPlaylistUseCaseProvider)
+                  .call(playlist.id);
               ref.invalidate(localPlaylistsProvider);
               if (ctx.mounted) Navigator.pop(ctx);
             },

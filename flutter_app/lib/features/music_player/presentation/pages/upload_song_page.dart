@@ -1,11 +1,27 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:dio/dio.dart';
+import '../../domain/entities/album_entity.dart';
 import '../providers/music_providers.dart';
 import '../../../../core/widgets/max_width.dart';
+import '../../../../core/theme/app_theme.dart';
 
+enum _Status { waiting, uploading, done, failed }
+
+class _Track {
+  _Track(this.file)
+    : title = TextEditingController(text: titleFromFileName(file.name));
+  final PlatformFile file;
+  final TextEditingController title;
+  _Status status = _Status.waiting;
+  double progress = 0;
+  String? error;
+}
+
+/// Upload satu lagu atau banyak sekaligus (.mp3/.opus). Bila nama album diisi,
+/// semua lagu masuk album itu (dengan cover yang sama) dan langsung tampil di Home.
 class UploadSongPage extends ConsumerStatefulWidget {
   const UploadSongPage({super.key});
 
@@ -14,227 +30,306 @@ class UploadSongPage extends ConsumerStatefulWidget {
 }
 
 class _UploadSongPageState extends ConsumerState<UploadSongPage> {
-  final _titleController = TextEditingController();
-  final _artistController = TextEditingController();
-  final _albumController = TextEditingController();
-  PlatformFile? _audioFile;
-  PlatformFile? _coverImage;
-  bool _isUploading = false;
+  // Dimiliki Autocomplete; disimpan untuk membaca nilainya saat upload.
+  TextEditingController? _artist;
+  final _album = TextEditingController();
+  final _tracks = <_Track>[];
+  PlatformFile? _cover;
+  bool _uploading = false;
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _artistController.dispose();
-    _albumController.dispose();
+    _album.dispose();
+    for (final t in _tracks) {
+      t.title.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _pickAudio() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.audio,
-      withData: kIsWeb,
+  void _snack(String msg, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: error ? AppColors.danger : null,
+      ),
     );
-    if (result != null) setState(() => _audioFile = result.files.first);
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickAudio() async {
+    // Web: filter ekstensi di dialog. Android: picker audio. iOS: Files (picker musik
+    // iOS tidak bisa membaca .opus). Hasil tetap disaring ekstensinya di bawah.
+    final result = await FilePicker.platform.pickFiles(
+      type: kIsWeb
+          ? FileType.custom
+          : defaultTargetPlatform == TargetPlatform.iOS
+          ? FileType.any
+          : FileType.audio,
+      allowedExtensions: kIsWeb ? supportedAudioExtensions : null,
+      allowMultiple: true,
+      withData: kIsWeb,
+    );
+    if (result == null) return;
+    final ok = result.files.where((f) => isSupportedAudio(f.name)).toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final skipped = result.files.length - ok.length;
+    final have = _tracks.map((t) => t.file.name).toSet();
+    setState(() {
+      _tracks.addAll(ok.where((f) => !have.contains(f.name)).map(_Track.new));
+    });
+    if (skipped > 0) {
+      _snack('$skipped file dilewati: hanya .mp3 dan .opus yang didukung');
+    }
+  }
+
+  Future<void> _pickCover() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.image,
       withData: true,
     );
-    if (result != null) setState(() => _coverImage = result.files.first);
+    if (result != null) setState(() => _cover = result.files.first);
   }
 
-  // Web tidak punya path file: kirim dari bytes. Mobile: stream dari path (hemat memori untuk audio besar).
+  // Web tidak punya path file: kirim dari bytes. Mobile: stream dari path (hemat memori).
   Future<MultipartFile> _multipart(PlatformFile f) async {
     final bytes = f.bytes;
     if (bytes != null) return MultipartFile.fromBytes(bytes, filename: f.name);
     return MultipartFile.fromFile(f.path!, filename: f.name);
   }
 
+  String _errorText(Object e) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map && data['detail'] is String) return data['detail'];
+      return e.message ?? 'Koneksi gagal';
+    }
+    return e.toString();
+  }
+
   Future<void> _upload() async {
-    if (_titleController.text.isEmpty ||
-        _artistController.text.isEmpty ||
-        _audioFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Title, Artist, and Audio File are required'),
-        ),
-      );
+    final artist = _artist?.text.trim() ?? '';
+    final pending = _tracks.where((t) => t.status != _Status.done).toList();
+    if (artist.isEmpty || pending.isEmpty) {
+      _snack('Isi nama artis dan pilih minimal satu file audio', error: true);
       return;
     }
-
-    setState(() => _isUploading = true);
-
-    try {
-      final dio = ref.read(dioProvider);
-      final formData = FormData.fromMap({
-        'title': _titleController.text,
-        'artist': _artistController.text,
-        'album': _albumController.text,
-        'audio_file': await _multipart(_audioFile!),
+    if (pending.any((t) => t.title.text.trim().isEmpty)) {
+      _snack('Judul lagu tidak boleh kosong', error: true);
+      return;
+    }
+    setState(() => _uploading = true);
+    final dio = ref.read(dioProvider);
+    // Lagu diunggah satu per satu supaya progres jelas dan satu kegagalan tidak
+    // membatalkan sisanya.
+    for (final t in pending) {
+      if (!mounted) return;
+      setState(() {
+        t.status = _Status.uploading;
+        t.progress = 0;
+        t.error = null;
       });
-
-      if (_coverImage != null) {
-        formData.files.add(
-          MapEntry('cover_image', await _multipart(_coverImage!)),
+      try {
+        final form = FormData.fromMap({
+          'title': t.title.text.trim(),
+          'artist': artist,
+          if (_album.text.trim().isNotEmpty) 'album': _album.text.trim(),
+          'audio_file': await _multipart(t.file),
+          if (_cover != null) 'cover_image': await _multipart(_cover!),
+        });
+        await dio.post(
+          '/songs/upload',
+          data: form,
+          onSendProgress: (sent, total) {
+            if (mounted && total > 0) setState(() => t.progress = sent / total);
+          },
         );
+        t.status = _Status.done;
+      } catch (e) {
+        t.status = _Status.failed;
+        t.error = _errorText(e);
       }
-
-      final response = await dio.post('/songs/upload', data: formData);
-      final status = response.statusCode ?? 0;
-      if (status >= 200 && status < 300) {
-        ref.invalidate(onlineSongsProvider);
-        if (mounted) {
-          Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Upload successful!'),
-              backgroundColor: Color(0xFF1DB954),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Upload failed: ${e.toString().replaceFirst('Exception: ', '')}',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isUploading = false);
+    }
+    if (!mounted) return;
+    ref.invalidate(onlineSongsProvider);
+    setState(() => _uploading = false);
+    final failed = _tracks.where((t) => t.status == _Status.failed).length;
+    if (failed == 0) {
+      Navigator.of(context).pop();
+      _snack(
+        _tracks.length == 1
+            ? 'Lagu berhasil diunggah'
+            : '${_tracks.length} lagu berhasil diunggah',
+      );
+    } else {
+      _snack(
+        '$failed lagu gagal. Tekan Upload untuk mencoba lagi.',
+        error: true,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF121212),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF121212),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
+    final done = _tracks.where((t) => t.status == _Status.done).length;
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: _CoverPicker(
+            cover: _cover,
+            onTap: _uploading ? null : _pickCover,
+          ),
         ),
-        title: const Text(
-          'Upload Song',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        const SizedBox(height: 24),
+        TextField(
+          controller: _album,
+          enabled: !_uploading,
+          onChanged: (_) => setState(() {}),
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(
+            labelText: 'Nama album (opsional)',
+            helperText: 'Diisi = semua lagu dijadikan satu album',
+            prefixIcon: Icon(Icons.album_outlined),
+          ),
         ),
-      ),
-      body: MaxWidth(
-        width: 640,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+        const SizedBox(height: 16),
+        Autocomplete<String>(
+          optionsBuilder: (v) {
+            final q = v.text.toLowerCase();
+            if (q.isEmpty) return const [];
+            return ref
+                .read(knownArtistsProvider)
+                .where((a) => a.toLowerCase().contains(q));
+          },
+          fieldViewBuilder: (context, controller, focus, onSubmit) {
+            _artist = controller;
+            return TextField(
+              controller: controller,
+              focusNode: focus,
+              enabled: !_uploading,
+              decoration: const InputDecoration(
+                labelText: 'Artis',
+                prefixIcon: Icon(Icons.person_outline_rounded),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+
+    final trackList = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _tracks.isEmpty
+                    ? 'Lagu'
+                    : 'Lagu (${_tracks.length})${_uploading ? ' · $done selesai' : ''}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            if (_tracks.isNotEmpty)
+              TextButton.icon(
+                onPressed: _uploading ? null : _pickAudio,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Tambah'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_tracks.isEmpty)
+          _DropZone(onTap: _pickAudio)
+        else
+          for (final (i, t) in _tracks.indexed)
+            _TrackRow(
+              number: i + 1,
+              track: t,
+              locked: _uploading || t.status == _Status.done,
+              onRemove: () => setState(() {
+                _tracks.remove(t);
+                t.title.dispose();
+              }),
+            ),
+      ],
+    );
+
+    return PopScope(
+      canPop: !_uploading,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Tutup',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: _uploading ? null : () => Navigator.of(context).pop(),
+          ),
+          title: const Text('Upload musik'),
+        ),
+        body: SafeArea(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Cover image picker
-              GestureDetector(
-                onTap: _pickImage,
-                child: Center(
-                  child: Container(
-                    width: 160,
-                    height: 160,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF282828),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: _coverImage?.bytes != null
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.memory(
-                              _coverImage!.bytes!,
-                              fit: BoxFit.cover,
-                            ),
-                          )
-                        : const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+              Expanded(
+                child: MaxWidth(
+                  width: 1080,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    child: wide
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.add_photo_alternate_outlined,
-                                color: Color(0xFFB3B3B3),
-                                size: 40,
-                              ),
-                              SizedBox(height: 8),
-                              Text(
-                                'Add Cover',
-                                style: TextStyle(
-                                  color: Color(0xFFB3B3B3),
-                                  fontSize: 13,
-                                ),
-                              ),
+                              SizedBox(width: 340, child: details),
+                              const SizedBox(width: 32),
+                              Expanded(child: trackList),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              trackList,
+                              const SizedBox(height: 28),
+                              details,
                             ],
                           ),
                   ),
                 ),
               ),
-              const SizedBox(height: 32),
-              _UploadField(controller: _titleController, label: 'Song Title'),
-              const SizedBox(height: 16),
-              _UploadField(controller: _artistController, label: 'Artist'),
-              const SizedBox(height: 16),
-              _UploadField(
-                controller: _albumController,
-                label: 'Album (optional)',
-              ),
-              const SizedBox(height: 24),
-              // Audio file picker
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(
-                    color: _audioFile != null
-                        ? const Color(0xFF1DB954)
-                        : const Color(0xFF727272),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                onPressed: _pickAudio,
-                icon: Icon(
-                  _audioFile != null ? Icons.check_circle : Icons.audiotrack,
-                  color: _audioFile != null
-                      ? const Color(0xFF1DB954)
-                      : const Color(0xFFB3B3B3),
-                ),
-                label: Text(
-                  _audioFile == null ? 'Select Audio File' : _audioFile!.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(height: 40),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1DB954),
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: _isUploading ? null : _upload,
-                child: _isUploading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.black,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text(
-                        'Upload',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+              const Divider(),
+              MaxWidth(
+                width: 1080,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _tracks.isEmpty
+                              ? 'Format: .mp3, .opus · maks 100 MB per file'
+                              : _album.text.trim().isEmpty
+                              ? '${_tracks.length} lagu tanpa album'
+                              : '${_tracks.length} lagu → album "${_album.text.trim()}"',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      FilledButton.icon(
+                        onPressed: _uploading ? null : _upload,
+                        icon: _uploading
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.onAccent,
+                                ),
+                              )
+                            : const Icon(Icons.cloud_upload_rounded),
+                        label: Text(_uploading ? 'Mengunggah…' : 'Upload'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -244,29 +339,225 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
   }
 }
 
-class _UploadField extends StatelessWidget {
-  const _UploadField({required this.controller, required this.label});
-  final TextEditingController controller;
-  final String label;
+class _CoverPicker extends StatelessWidget {
+  const _CoverPicker({required this.cover, required this.onTap});
+  final PlatformFile? cover;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: Color(0xFFB3B3B3)),
-        filled: true,
-        fillColor: const Color(0xFF2A2A2A),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide.none,
+    final bytes = cover?.bytes;
+    return Semantics(
+      button: true,
+      label: 'Pilih cover album',
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 200,
+            child: bytes != null
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.memory(bytes, fit: BoxFit.cover),
+                      const Align(
+                        alignment: Alignment.bottomRight,
+                        child: Padding(
+                          padding: EdgeInsets.all(8),
+                          child: CircleAvatar(
+                            radius: 18,
+                            backgroundColor: Colors.black54,
+                            child: Icon(
+                              Icons.edit_rounded,
+                              size: 18,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.add_photo_alternate_outlined,
+                        size: 40,
+                        color: AppColors.textMuted,
+                      ),
+                      SizedBox(height: 8),
+                      Text('Tambah cover'),
+                      Text(
+                        'opsional',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSubtle,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: const BorderSide(color: Color(0xFF1DB954), width: 2),
+      ),
+    );
+  }
+}
+
+class _DropZone extends StatelessWidget {
+  const _DropZone({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: AppColors.border, width: 1.5),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.library_music_rounded,
+                  size: 32,
+                  color: AppColors.accent,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Pilih file audio',
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Bisa pilih banyak sekaligus · .mp3 atau .opus',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _TrackRow extends StatelessWidget {
+  const _TrackRow({
+    required this.number,
+    required this.track,
+    required this.locked,
+    required this.onRemove,
+  });
+  final int number;
+  final _Track track;
+  final bool locked;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = track.file.size / (1024 * 1024);
+    final (icon, color) = switch (track.status) {
+      _Status.waiting => (Icons.schedule_rounded, AppColors.textSubtle),
+      _Status.uploading => (Icons.cloud_upload_outlined, AppColors.accent),
+      _Status.done => (Icons.check_circle_rounded, AppColors.accent),
+      _Status.failed => (Icons.error_rounded, AppColors.danger),
+    };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: track.status == _Status.failed
+              ? AppColors.danger
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 24,
+                child: Text(
+                  '$number',
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: track.title,
+                  enabled: !locked,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    hintText: 'Judul lagu',
+                    helperText:
+                        '${track.file.name} · ${size.toStringAsFixed(1)} MB',
+                    helperMaxLines: 1,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                  ),
+                ),
+              ),
+              Icon(
+                icon,
+                color: color,
+                size: 20,
+                semanticLabel: track.status.name,
+              ),
+              IconButton(
+                tooltip: 'Hapus dari daftar',
+                onPressed: locked ? null : onRemove,
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ],
+          ),
+          if (track.status == _Status.uploading)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 8, 4),
+              child: LinearProgressIndicator(
+                value: track.progress,
+                minHeight: 4,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          if (track.error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 8, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  track.error!,
+                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

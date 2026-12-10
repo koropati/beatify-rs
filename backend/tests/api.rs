@@ -1061,6 +1061,62 @@ async fn upload_song_stores_file_duration_and_cover(db: PgPool) {
     assert_eq!(r.json()["cover_image_url"], Value::Null);
 }
 
+/// Ogg Opus sintetis: header OpusHead (pre-skip 312) lalu halaman akhir dengan granule
+/// 312 + 7 detik × 48 kHz.
+fn opus_bytes() -> Vec<u8> {
+    let mut v = b"OggS\0\x02".to_vec();
+    v.extend(0u64.to_le_bytes());
+    v.extend(b"OpusHead\x01\x02");
+    v.extend(312u16.to_le_bytes());
+    v.extend(b"OggS\0\x04");
+    v.extend((312u64 + 7 * 48_000).to_le_bytes());
+    v
+}
+
+#[sqlx::test]
+async fn upload_opus_song(db: PgPool) {
+    let t = setup(db).await;
+    let a = t.admin().await;
+    let up = |name: &'static str, data: Vec<u8>| {
+        let t = &t;
+        let a = a.clone();
+        async move {
+            t.multipart(
+                "/api/songs/upload",
+                Some(&a),
+                &[
+                    Part::text("title", "O"),
+                    Part::text("artist", "B"),
+                    Part::text("album", "Album X"),
+                    Part::file("audio_file", name, "audio/ogg", &data),
+                ],
+            )
+            .await
+        }
+    };
+    let r = up("Track.OPUS", opus_bytes()).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(
+        (r.json()["duration"].as_i64(), r.json()["album"].as_str()),
+        (Some(7), Some("Album X"))
+    );
+    let id = r.json()["id"].as_i64().unwrap();
+    let r = t.get(&format!("/api/songs/stream/{id}"), None).await;
+    assert_eq!(r.headers["content-type"], "audio/ogg");
+    assert_eq!(r.body, opus_bytes());
+
+    // Bukan Ogg Opus / terpotong: tetap tersimpan, durasi 0.
+    assert_eq!(up("a.opus", b"nope".to_vec()).await.json()["duration"], 0);
+    let mut cut = opus_bytes();
+    cut.truncate(cut.len() - 4);
+    assert_eq!(up("b.opus", cut).await.json()["duration"], 0);
+    // Tanpa ekstensi ditolak.
+    assert_eq!(
+        up("noext", opus_bytes()).await.status,
+        StatusCode::BAD_REQUEST
+    );
+}
+
 #[sqlx::test]
 async fn upload_song_rejections(db: PgPool) {
     let t = setup(db).await;
@@ -1080,7 +1136,7 @@ async fn upload_song_rejections(db: PgPool) {
         (r.status, r.detail().as_str()),
         (
             StatusCode::BAD_REQUEST,
-            "Only MP3 files are supported for now"
+            "Only MP3 and Opus files are supported"
         )
     );
     let r = t

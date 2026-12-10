@@ -1,5 +1,9 @@
 class AppConfig {
-  static const String baseUrl = 'https://beatify-api.satriakode.web.id/api';
+  // Override untuk dev: --dart-define=API_BASE_URL=http://127.0.0.1:8000/api
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://beatify-api.satriakode.web.id/api',
+  );
   static const String _origin = 'https://beatify-api.satriakode.web.id';
 
   // Defensive fallback: the API returns absolute URLs via PUBLIC_BASE_URL, but

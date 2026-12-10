@@ -45,13 +45,37 @@ void main() {
     mockRepo = MockMusicRepositoryImpl();
   });
 
-  ProviderContainer makeContainer() => ProviderContainer(overrides: [
-        musicRepositoryProvider.overrideWithValue(mockRepo),
-      ]);
+  ProviderContainer makeContainer() => ProviderContainer(
+    overrides: [musicRepositoryProvider.overrideWithValue(mockRepo)],
+  );
+
+  test('albumsProvider groups online songs by album', () async {
+    final withAlbum = SongEntity(
+      id: '3',
+      title: 'In Album',
+      artist: 'Artist A',
+      album: 'Debut',
+      duration: 100,
+      uri: 'u',
+      isLocal: false,
+    );
+    when(
+      mockRepo.getOnlineSongs(),
+    ).thenAnswer((_) async => Right([...onlineSongs, withAlbum]));
+    final container = makeContainer();
+    addTearDown(container.dispose);
+    expect(container.read(albumsProvider), isEmpty);
+    await container.read(onlineSongsProvider.future);
+    final albums = container.read(albumsProvider);
+    expect(albums.single.name, 'Debut');
+    expect(albums.single.songs.single.id, '3');
+  });
 
   group('onlineSongsProvider', () {
     test('returns list of songs on success', () async {
-      when(mockRepo.getOnlineSongs()).thenAnswer((_) async => Right(onlineSongs));
+      when(
+        mockRepo.getOnlineSongs(),
+      ).thenAnswer((_) async => Right(onlineSongs));
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -75,8 +99,9 @@ void main() {
     });
 
     test('throws exception when repository returns Left', () async {
-      when(mockRepo.getOnlineSongs())
-          .thenAnswer((_) async => Left(Exception('Network error')));
+      when(
+        mockRepo.getOnlineSongs(),
+      ).thenAnswer((_) async => Left(Exception('Network error')));
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -88,7 +113,9 @@ void main() {
     });
 
     test('provider state is AsyncLoading initially', () {
-      when(mockRepo.getOnlineSongs()).thenAnswer((_) async => Right(onlineSongs));
+      when(
+        mockRepo.getOnlineSongs(),
+      ).thenAnswer((_) async => Right(onlineSongs));
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -98,7 +125,9 @@ void main() {
     });
 
     test('provider state is AsyncData after fetch', () async {
-      when(mockRepo.getOnlineSongs()).thenAnswer((_) async => Right(onlineSongs));
+      when(
+        mockRepo.getOnlineSongs(),
+      ).thenAnswer((_) async => Right(onlineSongs));
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -125,8 +154,9 @@ void main() {
     });
 
     test('throws exception on permission denied', () async {
-      when(mockRepo.getLocalSongs())
-          .thenAnswer((_) async => Left(Exception('Permission denied')));
+      when(
+        mockRepo.getLocalSongs(),
+      ).thenAnswer((_) async => Left(Exception('Permission denied')));
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -141,7 +171,9 @@ void main() {
   group('localSongOverridesProvider', () {
     test('returns overrides on success', () async {
       when(mockRepo.getLocalSongOverrides()).thenAnswer(
-          (_) async => const Right([LocalSongOverrideEntity(songId: '10', title: 'T')]));
+        (_) async =>
+            const Right([LocalSongOverrideEntity(songId: '10', title: 'T')]),
+      );
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -153,8 +185,9 @@ void main() {
     });
 
     test('throws when repository returns Left', () async {
-      when(mockRepo.getLocalSongOverrides())
-          .thenAnswer((_) async => Left(Exception('db error')));
+      when(
+        mockRepo.getLocalSongOverrides(),
+      ).thenAnswer((_) async => Left(Exception('db error')));
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -169,7 +202,9 @@ void main() {
   group('knownArtistsProvider', () {
     test('returns empty list while songs not loaded yet', () {
       when(mockRepo.getLocalSongs()).thenAnswer((_) async => Right(localSongs));
-      when(mockRepo.getOnlineSongs()).thenAnswer((_) async => Right(onlineSongs));
+      when(
+        mockRepo.getOnlineSongs(),
+      ).thenAnswer((_) async => Right(onlineSongs));
 
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -178,91 +213,111 @@ void main() {
       expect(container.read(knownArtistsProvider), isEmpty);
     });
 
-    test('merges local & online artists, deduped case-insensitively & sorted',
-        () async {
-      when(mockRepo.getLocalSongs()).thenAnswer((_) async => Right([
+    test(
+      'merges local & online artists, deduped case-insensitively & sorted',
+      () async {
+        when(mockRepo.getLocalSongs()).thenAnswer(
+          (_) async => Right([
             SongEntity(
-                id: '10',
-                title: 'L1',
-                artist: 'Tulus',
-                duration: 1,
-                uri: 'a',
-                isLocal: true),
+              id: '10',
+              title: 'L1',
+              artist: 'Tulus',
+              duration: 1,
+              uri: 'a',
+              isLocal: true,
+            ),
             SongEntity(
-                id: '11',
-                title: 'L2',
-                artist: 'tulus', // duplikat beda kapital
-                duration: 1,
-                uri: 'b',
-                isLocal: true),
+              id: '11',
+              title: 'L2',
+              artist: 'tulus', // duplikat beda kapital
+              duration: 1,
+              uri: 'b',
+              isLocal: true,
+            ),
             SongEntity(
-                id: '12',
-                title: 'L3',
-                artist: '   ', // kosong → diabaikan
-                duration: 1,
-                uri: 'c',
-                isLocal: true),
-          ]));
-      when(mockRepo.getOnlineSongs()).thenAnswer((_) async => Right([
+              id: '12',
+              title: 'L3',
+              artist: '   ', // kosong → diabaikan
+              duration: 1,
+              uri: 'c',
+              isLocal: true,
+            ),
+          ]),
+        );
+        when(mockRepo.getOnlineSongs()).thenAnswer(
+          (_) async => Right([
             SongEntity(
-                id: '1',
-                title: 'O1',
-                artist: 'Adele',
-                duration: 1,
-                uri: 'd',
-                isLocal: false),
+              id: '1',
+              title: 'O1',
+              artist: 'Adele',
+              duration: 1,
+              uri: 'd',
+              isLocal: false,
+            ),
             SongEntity(
-                id: '2',
-                title: 'O2',
-                artist: 'Tulus', // duplikat dengan lokal
-                duration: 1,
-                uri: 'e',
-                isLocal: false),
-          ]));
+              id: '2',
+              title: 'O2',
+              artist: 'Tulus', // duplikat dengan lokal
+              duration: 1,
+              uri: 'e',
+              isLocal: false,
+            ),
+          ]),
+        );
 
-      final container = makeContainer();
-      addTearDown(container.dispose);
+        final container = makeContainer();
+        addTearDown(container.dispose);
 
-      await container.read(localSongsProvider.future);
-      await container.read(onlineSongsProvider.future);
+        await container.read(localSongsProvider.future);
+        await container.read(onlineSongsProvider.future);
 
-      final artists = container.read(knownArtistsProvider);
+        final artists = container.read(knownArtistsProvider);
 
-      expect(artists, ['Adele', 'Tulus']);
-    });
+        expect(artists, ['Adele', 'Tulus']);
+      },
+    );
 
-    test('falls back to local artists when online songs fail to load', () async {
-      when(mockRepo.getLocalSongs()).thenAnswer((_) async => Right(localSongs));
-      when(mockRepo.getOnlineSongs())
-          .thenAnswer((_) async => Left(Exception('offline')));
+    test(
+      'falls back to local artists when online songs fail to load',
+      () async {
+        when(
+          mockRepo.getLocalSongs(),
+        ).thenAnswer((_) async => Right(localSongs));
+        when(
+          mockRepo.getOnlineSongs(),
+        ).thenAnswer((_) async => Left(Exception('offline')));
 
-      final container = makeContainer();
-      addTearDown(container.dispose);
+        final container = makeContainer();
+        addTearDown(container.dispose);
 
-      await container.read(localSongsProvider.future);
-      await expectLater(
-        container.read(onlineSongsProvider.future),
-        throwsA(isA<Exception>()),
-      );
+        await container.read(localSongsProvider.future);
+        await expectLater(
+          container.read(onlineSongsProvider.future),
+          throwsA(isA<Exception>()),
+        );
 
-      expect(container.read(knownArtistsProvider), ['Me']);
-    });
+        expect(container.read(knownArtistsProvider), ['Me']);
+      },
+    );
   });
 
   group('applySongMetadataUpdateProvider', () {
     SongEntity makeSong(String id, String title) => SongEntity(
-          id: id,
-          title: title,
-          artist: 'Old Artist',
-          duration: 100,
-          uri: '/x/$id.mp3',
-          isLocal: true,
-        );
+      id: id,
+      title: title,
+      artist: 'Old Artist',
+      duration: 100,
+      uri: '/x/$id.mp3',
+      isLocal: true,
+    );
 
     test('updates current song when ids match', () {
       final container = makeContainer();
       addTearDown(container.dispose);
-      container.read(currentSongProvider.notifier).state = makeSong('10', 'Old');
+      container.read(currentSongProvider.notifier).state = makeSong(
+        '10',
+        'Old',
+      );
 
       final updated = makeSong('10', 'New Title');
       container.read(applySongMetadataUpdateProvider)(updated);
@@ -273,7 +328,10 @@ void main() {
     test('leaves current song untouched when ids differ', () {
       final container = makeContainer();
       addTearDown(container.dispose);
-      container.read(currentSongProvider.notifier).state = makeSong('10', 'Old');
+      container.read(currentSongProvider.notifier).state = makeSong(
+        '10',
+        'Old',
+      );
 
       container.read(applySongMetadataUpdateProvider)(makeSong('99', 'Other'));
 

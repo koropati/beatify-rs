@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:page_flip/page_flip.dart';
 import 'package:pdfx/pdfx.dart';
 import '../../domain/entities/book_entity.dart';
+import '../../../../core/theme/app_theme.dart';
 
 /// Renders a PDF book page-by-page with a realistic paper-curl flip animation.
 ///
@@ -206,14 +207,17 @@ class _BookReaderPageState extends State<BookReaderPage> {
             Center(
               child: Text(
                 '${_currentPage + 1} / $_pageCount',
-                style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 13,
+                ),
               ),
             ),
             IconButton(
               tooltip: 'Daftar halaman',
               icon: Icon(
                 _showNavigator ? Icons.grid_view : Icons.grid_view_outlined,
-                color: _showNavigator ? const Color(0xFF1DB954) : Colors.white,
+                color: _showNavigator ? AppColors.accent : Colors.white,
               ),
               onPressed: () => setState(() => _showNavigator = !_showNavigator),
             ),
@@ -226,14 +230,20 @@ class _BookReaderPageState extends State<BookReaderPage> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: Color(0xFF1DB954)));
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.accent),
+      );
     }
     if (_error != null || _pageCount == 0) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.menu_book_outlined, size: 64, color: Color(0xFFB3B3B3)),
+            const Icon(
+              Icons.menu_book_outlined,
+              size: 64,
+              color: AppColors.textMuted,
+            ),
             const SizedBox(height: 16),
             Text(
               _error != null ? 'Gagal membuka buku' : 'Buku ini kosong',
@@ -302,15 +312,18 @@ class _PageNavigator extends StatelessWidget {
             children: [
               Text(
                 'Halaman ${current + 1} dari $pageCount',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               if (pageCount > 1)
                 SliderTheme(
                   data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: const Color(0xFF1DB954),
-                    thumbColor: const Color(0xFF1DB954),
-                    inactiveTrackColor: const Color(0xFF4A4A4A),
-                    overlayColor: const Color(0x331DB954),
+                    activeTrackColor: AppColors.accent,
+                    thumbColor: AppColors.accent,
+                    inactiveTrackColor: AppColors.border,
+                    overlayColor: AppColors.accent.withValues(alpha: 0.2),
                   ),
                   child: Slider(
                     value: current.toDouble(),
@@ -378,7 +391,7 @@ class _ThumbTileState extends State<_ThumbTile> {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
                     color: widget.selected
-                        ? const Color(0xFF1DB954)
+                        ? AppColors.accent
                         : Colors.transparent,
                     width: 2,
                   ),
@@ -394,7 +407,7 @@ class _ThumbTileState extends State<_ThumbTile> {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Color(0xFF1DB954),
+                            color: AppColors.accent,
                           ),
                         ),
                       );
@@ -402,11 +415,18 @@ class _ThumbTileState extends State<_ThumbTile> {
                     final bytes = snapshot.data;
                     if (bytes == null) {
                       return const Center(
-                        child: Icon(Icons.broken_image_outlined,
-                            color: Color(0xFF9E9E9E), size: 20),
+                        child: Icon(
+                          Icons.broken_image_outlined,
+                          color: AppColors.textMuted,
+                          size: 20,
+                        ),
                       );
                     }
-                    return Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true);
+                    return Image.memory(
+                      bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    );
                   },
                 ),
               ),
@@ -415,9 +435,11 @@ class _ThumbTileState extends State<_ThumbTile> {
             Text(
               '${widget.index + 1}',
               style: TextStyle(
-                color: widget.selected ? const Color(0xFF1DB954) : const Color(0xFFB3B3B3),
+                color: widget.selected ? AppColors.accent : AppColors.textMuted,
                 fontSize: 12,
-                fontWeight: widget.selected ? FontWeight.bold : FontWeight.normal,
+                fontWeight: widget.selected
+                    ? FontWeight.bold
+                    : FontWeight.normal,
               ),
             ),
           ],
@@ -499,12 +521,18 @@ class _ReaderPageViewState extends State<_ReaderPageView> {
       return const _PagePlaceholder();
     }
     if (!widget.isAttempted(widget.index)) {
-      return const Center(child: CircularProgressIndicator(color: Color(0xFF1DB954)));
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.accent),
+      );
     }
     final bytes = widget.peek(widget.index);
     if (bytes == null) {
       return const Center(
-        child: Icon(Icons.broken_image_outlined, color: Color(0xFF9E9E9E), size: 48),
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: AppColors.textMuted,
+          size: 48,
+        ),
       );
     }
     return Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true);
