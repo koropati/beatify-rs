@@ -52,6 +52,15 @@ void main() {
     });
   });
 
+  test('uploadUserPicture Right / Left', () async {
+    when(
+      mockRemote.uploadUserPicture(1, any, any),
+    ).thenAnswer((_) async => user);
+    expect((await repo.uploadUserPicture(1, [1], 'a.png')).isRight(), true);
+    when(mockRemote.uploadUserPicture(1, any, any)).thenThrow(Exception('x'));
+    expect((await repo.uploadUserPicture(1, [1], 'a.png')).isLeft(), true);
+  });
+
   group('verifyUser', () {
     test('Right on success', () async {
       when(mockRemote.verifyUser(any)).thenAnswer((_) async => user);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_providers.dart';
+import '../widgets/auth_fields.dart';
 import 'register_page.dart';
 import 'forgot_password_page.dart';
 import '../../../../core/widgets/auth_shell.dart';
@@ -16,17 +17,39 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _captchaController = TextEditingController();
 
   @override
   void dispose() {
     _usernameController.dispose();
     _passwordController.dispose();
+    _captchaController.dispose();
     super.dispose();
+  }
+
+  void _login() {
+    final captcha = ref.read(captchaProvider).valueOrNull;
+    if (captcha == null) return;
+    ref
+        .read(authStateProvider.notifier)
+        .login(
+          _usernameController.text.trim(),
+          _passwordController.text,
+          captchaId: captcha.id,
+          captchaAnswer: _captchaController.text.trim(),
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
+    // Captcha sekali pakai: setelah login gagal, minta gambar baru.
+    ref.listen(authStateProvider, (_, next) {
+      if (next.hasError) {
+        _captchaController.clear();
+        ref.invalidate(captchaProvider);
+      }
+    });
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -72,10 +95,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   keyboardType: TextInputType.text,
                 ),
                 const SizedBox(height: 16),
-                _SpotifyTextField(
-                  controller: _passwordController,
-                  label: 'Password',
-                  obscureText: true,
+                PasswordField(controller: _passwordController),
+                const SizedBox(height: 16),
+                CaptchaField(
+                  controller: _captchaController,
+                  onSubmitted: (_) => authState.isLoading ? null : _login(),
                 ),
                 const SizedBox(height: 8),
                 Align(
@@ -96,10 +120,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 4),
                     child: Text(
-                      authState.error.toString().replaceFirst(
-                        'Exception: ',
-                        '',
-                      ),
+                      authState.error.toString().replaceAll('Exception: ', ''),
                       style: const TextStyle(
                         color: AppColors.danger,
                         fontSize: 13,
@@ -115,14 +136,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: const StadiumBorder(),
                   ),
-                  onPressed: authState.isLoading
-                      ? null
-                      : () => ref
-                            .read(authStateProvider.notifier)
-                            .login(
-                              _usernameController.text.trim(),
-                              _passwordController.text,
-                            ),
+                  onPressed: authState.isLoading ? null : _login,
                   child: authState.isLoading
                       ? const SizedBox(
                           height: 20,
@@ -184,20 +198,17 @@ class _SpotifyTextField extends StatelessWidget {
   const _SpotifyTextField({
     required this.controller,
     required this.label,
-    this.obscureText = false,
     this.keyboardType,
   });
 
   final TextEditingController controller;
   final String label;
-  final bool obscureText;
   final TextInputType? keyboardType;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
-      obscureText: obscureText,
       keyboardType: keyboardType,
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(

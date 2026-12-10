@@ -183,6 +183,8 @@ pub async fn register(
 pub struct Login {
     username: String,
     password: String,
+    captcha_id: Option<String>,
+    captcha_answer: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -206,7 +208,10 @@ async fn login_form(s: &AppState, req: Request) -> ApiResult<Login> {
         .await
         .map_err(|e| err(e.status(), e.body_text()))?;
     let mut parts = crate::media::read_multipart(mp).await?;
+    let mut optional = |k| parts.remove(k).map(crate::media::text).transpose();
     Ok(Login {
+        captcha_id: optional("captcha_id")?,
+        captcha_answer: optional("captcha_answer")?,
         username: crate::media::text(crate::media::required(&mut parts, "username")?)?,
         password: crate::media::text(crate::media::required(&mut parts, "password")?)?,
     })
@@ -214,6 +219,14 @@ async fn login_form(s: &AppState, req: Request) -> ApiResult<Login> {
 
 pub async fn login(State(s): State<AppState>, req: Request) -> ApiResult<Json<Token>> {
     let req = login_form(&s, req).await?;
+    // Captcha dicek lebih dulu (sekali pakai) supaya tebakan password massal butuh
+    // menjawab captcha baru tiap percobaan.
+    let (Some(id), Some(answer)) = (&req.captcha_id, &req.captcha_answer) else {
+        return Err(err(StatusCode::BAD_REQUEST, "Captcha is required"));
+    };
+    if !crate::captcha::verify(&s, id, answer).await? {
+        return Err(err(StatusCode::BAD_REQUEST, "Invalid or expired captcha"));
+    }
     let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE username = $1")
         .bind(&req.username)
         .fetch_optional(&s.db)

@@ -1,6 +1,7 @@
 //! Beatify API: port Rust dari backend FastAPI (kontrak JSON sama, dipakai flutter_app apa adanya).
 
 pub mod auth;
+mod captcha;
 mod media;
 mod recommend;
 mod songs;
@@ -200,6 +201,7 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/api/image/{filename}", get(image))
         .route("/api/auth/register", post(auth::register))
+        .route("/api/auth/captcha", get(captcha::new))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/forgot-password", post(auth::forgot_password))
         .route("/api/auth/reset-password", post(auth::reset_password))
@@ -210,6 +212,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/admin/users/unverified", get(users::unverified))
         .route("/api/admin/users/{id}", put(users::admin_update))
         .route("/api/admin/users/{id}/verify", put(users::verify))
+        .route(
+            "/api/admin/users/{id}/picture",
+            post(users::admin_upload_picture),
+        )
         .route("/api/songs", get(songs::list))
         .route("/api/albums", get(songs::albums))
         .route("/api/albums/songs", get(songs::album_songs))

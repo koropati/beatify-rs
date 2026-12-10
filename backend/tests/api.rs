@@ -91,14 +91,34 @@ impl T {
         self.call("GET", uri, auth, None).await
     }
 
-    async fn login(&self, username: &str, password: &str) -> Res {
+    /// Minta captcha baru; jawabannya dibaca langsung dari database.
+    async fn captcha(&self) -> (String, String) {
+        let id = self.get("/api/auth/captcha", None).await.json()["captcha_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let answer: String = sqlx::query_scalar("SELECT answer FROM captchas WHERE id = $1")
+            .bind(&id)
+            .fetch_one(&self.state.db)
+            .await
+            .unwrap();
+        (id, answer)
+    }
+
+    async fn login_raw(&self, body: String) -> Res {
         let req = Request::post("/api/auth/login")
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(Body::from(format!(
-                "username={username}&password={password}"
-            )))
+            .body(Body::from(body))
             .unwrap();
         self.send(req).await
+    }
+
+    async fn login(&self, username: &str, password: &str) -> Res {
+        let (id, answer) = self.captcha().await;
+        self.login_raw(format!(
+            "username={username}&password={password}&captcha_id={id}&captcha_answer={answer}"
+        ))
+        .await
     }
 
     async fn register(&self, email: &str, username: &str, password: &str) -> Res {
@@ -470,17 +490,92 @@ async fn login_success_and_failures(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn login_requires_valid_one_time_captcha(db: PgPool) {
+    let t = setup(db).await;
+    t.register("a@test.com", "a", "secret").await;
+    let detail = |r: Res| (r.status, r.detail());
+    let bad = |m: &str| (StatusCode::BAD_REQUEST, m.to_string());
+
+    // Gambar PNG sebagai data URI.
+    let c = t.get("/api/auth/captcha", None).await.json();
+    let img = c["image"].as_str().unwrap();
+    assert!(img.starts_with("data:image/png;base64,iVBORw0KGgo"));
+
+    let r = t.login_raw("username=a&password=secret".into()).await;
+    assert_eq!(detail(r), bad("Captcha is required"));
+
+    let (id, answer) = t.captcha().await;
+    assert_eq!(answer.len(), 5);
+    let r = t
+        .login_raw(format!(
+            "username=a&password=secret&captcha_id={id}&captcha_answer=XXXXX"
+        ))
+        .await;
+    assert_eq!(detail(r), bad("Invalid or expired captcha"));
+    // Sudah terpakai oleh percobaan salah tadi → jawaban benar pun ditolak.
+    let r = t
+        .login_raw(format!(
+            "username=a&password=secret&captcha_id={id}&captcha_answer={answer}"
+        ))
+        .await;
+    assert_eq!(detail(r), bad("Invalid or expired captcha"));
+
+    // Tanpa beda huruf besar/kecil, spasi diabaikan.
+    let (id, answer) = t.captcha().await;
+    let r = t
+        .login_raw(format!(
+            "username=a&password=secret&captcha_id={id}&captcha_answer=%20{}%20",
+            answer.to_lowercase()
+        ))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    // Kedaluwarsa ditolak, dan dibersihkan saat captcha baru diminta.
+    let (id, answer) = t.captcha().await;
+    sqlx::query("UPDATE captchas SET expires_at = 0 WHERE id = $1")
+        .bind(&id)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t
+        .login_raw(format!(
+            "username=a&password=secret&captcha_id={id}&captcha_answer={answer}"
+        ))
+        .await;
+    assert_eq!(detail(r), bad("Invalid or expired captcha"));
+    sqlx::query("INSERT INTO captchas (id, answer, expires_at) VALUES ('old', 'X', 0)")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    t.captcha().await;
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM captchas WHERE id = 'old'")
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[sqlx::test]
 async fn login_accepts_multipart_like_flutter_formdata(db: PgPool) {
     let t = setup(db).await;
     t.register("a@test.com", "a", "secret").await;
+    let (id, answer) = t.captcha().await;
     let ok = [
         Part::text("username", "a"),
         Part::text("password", "secret"),
+        Part::text("captcha_id", &id),
+        Part::text("captcha_answer", &answer),
     ];
     let r = t.multipart("/api/auth/login", None, &ok).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.json()["token_type"], "bearer");
-    let wrong = [Part::text("username", "a"), Part::text("password", "nope")];
+    let (id, answer) = t.captcha().await;
+    let wrong = [
+        Part::text("username", "a"),
+        Part::text("password", "nope"),
+        Part::text("captcha_id", &id),
+        Part::text("captcha_answer", &answer),
+    ];
     assert_eq!(
         t.multipart("/api/auth/login", None, &wrong).await.status,
         StatusCode::UNAUTHORIZED
@@ -1768,4 +1863,30 @@ async fn search_and_albums_paginated(db: PgPool) {
         t.get("/api/albums/songs", None).await.status,
         StatusCode::BAD_REQUEST
     );
+}
+
+#[sqlx::test]
+async fn admin_uploads_user_picture(db: PgPool) {
+    let t = setup(db).await;
+    let (a, u) = t.admin_and_user().await;
+    let id = t.me(&u).await["id"].as_i64().unwrap();
+    let pic = png(8, 8);
+    let parts = [Part::file("file", "p.png", "image/png", &pic)];
+    let uri = format!("/api/admin/users/{id}/picture");
+    assert_eq!(
+        t.multipart(&uri, Some(&u), &parts).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let r = t.multipart(&uri, Some(&a), &parts).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let url = r.json()["profile_picture_url"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(url.contains("/api/image/profile_"));
+    assert_eq!(t.me(&u).await["profile_picture_url"], url.as_str());
+    let r = t
+        .multipart("/api/admin/users/999/picture", Some(&a), &parts)
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/max_width.dart';
 import '../providers/music_providers.dart';
 import '../widgets/album_card.dart';
 import '../widgets/mini_player.dart';
@@ -73,20 +72,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         ),
       ),
       bottomNavigationBar: const MiniPlayer(),
-      body: MaxWidth(
-        width: 1280,
-        child: q.isEmpty
-            ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Text(
-                    'Ketik judul lagu, nama artis, album, atau genre.',
-                    textAlign: TextAlign.center,
-                  ),
+      body: q.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Text(
+                  'Ketik judul lagu, nama artis, album, atau genre.',
+                  textAlign: TextAlign.center,
                 ),
-              )
-            : _Results(query: q, pad: pad),
-      ),
+              ),
+            )
+          : _Results(query: q, pad: pad),
     );
   }
 }

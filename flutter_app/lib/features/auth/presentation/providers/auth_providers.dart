@@ -5,6 +5,7 @@ import '../../domain/entities/user_entity.dart';
 import '../../data/datasources/auth_remote_data_source.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
+import '../../domain/entities/captcha_entity.dart';
 
 final secureStorageProvider = Provider<SecureStorage>((ref) => SecureStorage());
 
@@ -55,21 +56,47 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
   /// Coba sambung ulang ke server (mis. dari banner mode offline).
   Future<void> retryConnection() => _checkAuthStatus();
 
-  Future<void> login(String username, String password) async {
-    state = const AsyncValue.loading();
-    final result = await _repository.login(username, password);
+  Future<void> login(
+    String username,
+    String password, {
+    required String captchaId,
+    required String captchaAnswer,
+  }) async {
+    // Pertahankan nilai lama (null) agar halaman login/daftar tidak diganti
+    // splash saat memproses; isian form & captcha tetap ada bila gagal.
+    state = const AsyncValue<UserEntity?>.loading().copyWithPrevious(state);
+    final result = await _repository.login(
+      username,
+      password,
+      captchaId: captchaId,
+      captchaAnswer: captchaAnswer,
+    );
     result.fold(
       (failure) => state = AsyncValue.error(failure, StackTrace.current),
       (token) => _checkAuthStatus(),
     );
   }
 
-  Future<void> register(String username, String email, String password) async {
-    state = const AsyncValue.loading();
+  /// Daftar lalu langsung login (memakai captcha yang sudah dijawab di form daftar).
+  Future<void> register(
+    String username,
+    String email,
+    String password, {
+    required String captchaId,
+    required String captchaAnswer,
+  }) async {
+    // Pertahankan nilai lama (null) agar halaman login/daftar tidak diganti
+    // splash saat memproses; isian form & captcha tetap ada bila gagal.
+    state = const AsyncValue<UserEntity?>.loading().copyWithPrevious(state);
     final result = await _repository.register(username, email, password);
     result.fold(
       (failure) => state = AsyncValue.error(failure, StackTrace.current),
-      (user) => login(username, password),
+      (user) => login(
+        username,
+        password,
+        captchaId: captchaId,
+        captchaAnswer: captchaAnswer,
+      ),
     );
   }
 
@@ -121,6 +148,12 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
     return _repository.resetPassword(token, newPassword);
   }
 }
+
+/// Captcha login/daftar; `ref.invalidate` untuk gambar baru (jawaban sekali pakai).
+final captchaProvider = FutureProvider.autoDispose<CaptchaEntity>((ref) async {
+  final result = await ref.read(authRepositoryProvider).getCaptcha();
+  return result.fold((e) => throw e, (c) => c);
+});
 
 /// ID user yang sedang login (null bila belum login).
 final currentUserIdProvider = Provider<int?>(

@@ -1,8 +1,15 @@
 import 'package:dartz/dartz.dart';
+import '../entities/captcha_entity.dart';
 import '../entities/user_entity.dart';
 
 abstract class AuthRepository {
-  Future<Either<Exception, String>> login(String username, String password);
+  Future<Either<Exception, CaptchaEntity>> getCaptcha();
+  Future<Either<Exception, String>> login(
+    String username,
+    String password, {
+    required String captchaId,
+    required String captchaAnswer,
+  });
   Future<Either<Exception, UserEntity>> register(
     String username,
     String email,

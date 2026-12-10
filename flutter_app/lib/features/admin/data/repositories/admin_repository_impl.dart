@@ -37,6 +37,21 @@ class AdminRepositoryImpl implements AdminRepository {
   }
 
   @override
+  Future<Either<Exception, UserEntity>> uploadUserPicture(
+    int userId,
+    List<int> bytes,
+    String filename,
+  ) async {
+    try {
+      return Right(
+        await remoteDataSource.uploadUserPicture(userId, bytes, filename),
+      );
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Exception, UserEntity>> createUser({
     required String username,
     required String email,

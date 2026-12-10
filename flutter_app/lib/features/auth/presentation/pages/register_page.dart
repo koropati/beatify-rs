@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_providers.dart';
+import '../widgets/auth_fields.dart';
 import '../../../../core/widgets/auth_shell.dart';
 import '../../../../core/theme/app_theme.dart';
 
@@ -15,18 +16,26 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _emailController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _captchaController = TextEditingController();
 
   @override
   void dispose() {
     _emailController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _captchaController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
+    ref.listen(authStateProvider, (_, next) {
+      if (next.hasError) {
+        _captchaController.clear();
+        ref.invalidate(captchaProvider);
+      }
+    });
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -90,20 +99,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 const SizedBox(height: 20),
                 const _SectionLabel(text: 'Create a password'),
                 const SizedBox(height: 8),
-                _SpotifyTextField(
-                  controller: _passwordController,
-                  label: 'Password',
-                  obscureText: true,
-                ),
+                PasswordField(controller: _passwordController),
+                const SizedBox(height: 20),
+                const _SectionLabel(text: 'Verifikasi'),
+                const SizedBox(height: 8),
+                CaptchaField(controller: _captchaController),
                 const SizedBox(height: 8),
                 if (authState.hasError)
                   Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 4),
                     child: Text(
-                      authState.error.toString().replaceFirst(
-                        'Exception: ',
-                        '',
-                      ),
+                      authState.error.toString().replaceAll('Exception: ', ''),
                       style: const TextStyle(
                         color: AppColors.danger,
                         fontSize: 13,
@@ -122,6 +128,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   onPressed: authState.isLoading
                       ? null
                       : () {
+                          final captcha = ref.read(captchaProvider).valueOrNull;
+                          if (captcha == null) return;
                           final navigator = Navigator.of(context);
                           ref
                               .read(authStateProvider.notifier)
@@ -129,6 +137,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                 _usernameController.text.trim(),
                                 _emailController.text.trim(),
                                 _passwordController.text,
+                                captchaId: captcha.id,
+                                captchaAnswer: _captchaController.text.trim(),
                               )
                               .then((_) {
                                 if (!mounted) return;
@@ -185,20 +195,17 @@ class _SpotifyTextField extends StatelessWidget {
   const _SpotifyTextField({
     required this.controller,
     required this.label,
-    this.obscureText = false,
     this.keyboardType,
   });
 
   final TextEditingController controller;
   final String label;
-  final bool obscureText;
   final TextInputType? keyboardType;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
-      obscureText: obscureText,
       keyboardType: keyboardType,
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(

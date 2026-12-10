@@ -2,7 +2,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/max_width.dart';
 import '../../domain/entities/album_entity.dart';
 import '../providers/music_providers.dart';
 import '../widgets/mini_player.dart';
@@ -90,50 +89,47 @@ class AlbumPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
-      body: MaxWidth(
-        width: 1000,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  cover,
-                  const SizedBox(width: 28),
-                  Expanded(child: info),
-                ],
-              )
-            else ...[
-              Center(child: cover),
-              const SizedBox(height: 20),
-              info,
-            ],
-            const SizedBox(height: 28),
-            ...songsAsync.when(
-              data: (songs) => [
-                for (final (i, s) in songs.indexed)
-                  SongTile(song: s, queue: songs, index: i),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                cover,
+                const SizedBox(width: 28),
+                Expanded(child: info),
               ],
-              loading: () => const [
-                Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              ],
-              error: (_, _) => [
-                Center(
-                  child: TextButton.icon(
-                    onPressed: () =>
-                        ref.invalidate(albumSongsProvider(album.name)),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Gagal memuat lagu. Coba lagi'),
-                  ),
-                ),
-              ],
-            ),
+            )
+          else ...[
+            Center(child: cover),
+            const SizedBox(height: 20),
+            info,
           ],
-        ),
+          const SizedBox(height: 28),
+          ...songsAsync.when(
+            data: (songs) => [
+              for (final (i, s) in songs.indexed)
+                SongTile(song: s, queue: songs, index: i),
+            ],
+            loading: () => const [
+              Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ],
+            error: (_, _) => [
+              Center(
+                child: TextButton.icon(
+                  onPressed: () =>
+                      ref.invalidate(albumSongsProvider(album.name)),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Gagal memuat lagu. Coba lagi'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

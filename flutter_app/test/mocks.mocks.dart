@@ -3,57 +3,59 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'dart:async' as _i15;
+import 'dart:async' as _i16;
 
 import 'package:dartz/dartz.dart' as _i5;
-import 'package:dio/dio.dart' as _i14;
-import 'package:flutter_app/core/network/secure_storage.dart' as _i9;
+import 'package:dio/dio.dart' as _i15;
+import 'package:flutter_app/core/network/secure_storage.dart' as _i10;
 import 'package:flutter_app/features/admin/data/datasources/admin_remote_data_source.dart'
     as _i4;
 import 'package:flutter_app/features/admin/data/repositories/admin_repository_impl.dart'
-    as _i16;
+    as _i17;
 import 'package:flutter_app/features/auth/data/datasources/auth_remote_data_source.dart'
-    as _i8;
+    as _i9;
 import 'package:flutter_app/features/auth/data/repositories/auth_repository_impl.dart'
-    as _i20;
+    as _i21;
+import 'package:flutter_app/features/auth/domain/entities/captcha_entity.dart'
+    as _i6;
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart'
     as _i2;
 import 'package:flutter_app/features/music_player/data/datasources/local_song_override_data_source.dart'
-    as _i12;
+    as _i13;
 import 'package:flutter_app/features/music_player/data/datasources/music_local_data_source.dart'
-    as _i11;
+    as _i12;
 import 'package:flutter_app/features/music_player/data/datasources/music_remote_data_source.dart'
-    as _i10;
+    as _i11;
 import 'package:flutter_app/features/music_player/data/models/local_song_override_model.dart'
-    as _i19;
+    as _i20;
 import 'package:flutter_app/features/music_player/data/models/song_model.dart'
-    as _i7;
+    as _i8;
 import 'package:flutter_app/features/music_player/data/repositories/music_repository_impl.dart'
-    as _i21;
-import 'package:flutter_app/features/music_player/domain/entities/album_entity.dart'
-    as _i18;
-import 'package:flutter_app/features/music_player/domain/entities/home_feed_entity.dart'
-    as _i6;
-import 'package:flutter_app/features/music_player/domain/entities/local_song_override_entity.dart'
     as _i22;
+import 'package:flutter_app/features/music_player/domain/entities/album_entity.dart'
+    as _i19;
+import 'package:flutter_app/features/music_player/domain/entities/home_feed_entity.dart'
+    as _i7;
+import 'package:flutter_app/features/music_player/domain/entities/local_song_override_entity.dart'
+    as _i23;
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart'
     as _i3;
 import 'package:flutter_app/features/reading_book/data/datasources/book_file_data_source.dart'
-    as _i23;
-import 'package:flutter_app/features/reading_book/data/datasources/book_library_data_source.dart'
-    as _i25;
-import 'package:flutter_app/features/reading_book/data/models/book_file_model.dart'
     as _i24;
-import 'package:flutter_app/features/reading_book/data/models/book_model.dart'
-    as _i13;
-import 'package:flutter_app/features/reading_book/data/repositories/reading_book_repository_impl.dart'
+import 'package:flutter_app/features/reading_book/data/datasources/book_library_data_source.dart'
     as _i26;
-import 'package:flutter_app/features/reading_book/domain/entities/book_entity.dart'
-    as _i28;
-import 'package:flutter_app/features/reading_book/domain/entities/book_file_entity.dart'
+import 'package:flutter_app/features/reading_book/data/models/book_file_model.dart'
+    as _i25;
+import 'package:flutter_app/features/reading_book/data/models/book_model.dart'
+    as _i14;
+import 'package:flutter_app/features/reading_book/data/repositories/reading_book_repository_impl.dart'
     as _i27;
+import 'package:flutter_app/features/reading_book/domain/entities/book_entity.dart'
+    as _i29;
+import 'package:flutter_app/features/reading_book/domain/entities/book_file_entity.dart'
+    as _i28;
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:mockito/src/dummies.dart' as _i17;
+import 'package:mockito/src/dummies.dart' as _i18;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -91,81 +93,86 @@ class _FakeEither_3<L, R> extends _i1.SmartFake implements _i5.Either<L, R> {
     : super(parent, parentInvocation);
 }
 
-class _FakeHomeFeedEntity_4 extends _i1.SmartFake
-    implements _i6.HomeFeedEntity {
-  _FakeHomeFeedEntity_4(Object parent, Invocation parentInvocation)
+class _FakeCaptchaEntity_4 extends _i1.SmartFake implements _i6.CaptchaEntity {
+  _FakeCaptchaEntity_4(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeSongModel_5 extends _i1.SmartFake implements _i7.SongModel {
-  _FakeSongModel_5(Object parent, Invocation parentInvocation)
+class _FakeHomeFeedEntity_5 extends _i1.SmartFake
+    implements _i7.HomeFeedEntity {
+  _FakeHomeFeedEntity_5(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeAuthRemoteDataSource_6 extends _i1.SmartFake
-    implements _i8.AuthRemoteDataSource {
-  _FakeAuthRemoteDataSource_6(Object parent, Invocation parentInvocation)
+class _FakeSongModel_6 extends _i1.SmartFake implements _i8.SongModel {
+  _FakeSongModel_6(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeSecureStorage_7 extends _i1.SmartFake implements _i9.SecureStorage {
-  _FakeSecureStorage_7(Object parent, Invocation parentInvocation)
+class _FakeAuthRemoteDataSource_7 extends _i1.SmartFake
+    implements _i9.AuthRemoteDataSource {
+  _FakeAuthRemoteDataSource_7(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeMusicRemoteDataSource_8 extends _i1.SmartFake
-    implements _i10.MusicRemoteDataSource {
-  _FakeMusicRemoteDataSource_8(Object parent, Invocation parentInvocation)
+class _FakeSecureStorage_8 extends _i1.SmartFake implements _i10.SecureStorage {
+  _FakeSecureStorage_8(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeMusicLocalDataSource_9 extends _i1.SmartFake
-    implements _i11.MusicLocalDataSource {
-  _FakeMusicLocalDataSource_9(Object parent, Invocation parentInvocation)
+class _FakeMusicRemoteDataSource_9 extends _i1.SmartFake
+    implements _i11.MusicRemoteDataSource {
+  _FakeMusicRemoteDataSource_9(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeLocalSongOverrideDataSource_10 extends _i1.SmartFake
-    implements _i12.LocalSongOverrideDataSource {
-  _FakeLocalSongOverrideDataSource_10(
+class _FakeMusicLocalDataSource_10 extends _i1.SmartFake
+    implements _i12.MusicLocalDataSource {
+  _FakeMusicLocalDataSource_10(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeLocalSongOverrideDataSource_11 extends _i1.SmartFake
+    implements _i13.LocalSongOverrideDataSource {
+  _FakeLocalSongOverrideDataSource_11(
     Object parent,
     Invocation parentInvocation,
   ) : super(parent, parentInvocation);
 }
 
-class _FakeBookModel_11 extends _i1.SmartFake implements _i13.BookModel {
-  _FakeBookModel_11(Object parent, Invocation parentInvocation)
+class _FakeBookModel_12 extends _i1.SmartFake implements _i14.BookModel {
+  _FakeBookModel_12(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeBaseOptions_12 extends _i1.SmartFake implements _i14.BaseOptions {
-  _FakeBaseOptions_12(Object parent, Invocation parentInvocation)
+class _FakeBaseOptions_13 extends _i1.SmartFake implements _i15.BaseOptions {
+  _FakeBaseOptions_13(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeInterceptors_13 extends _i1.SmartFake implements _i14.Interceptors {
-  _FakeInterceptors_13(Object parent, Invocation parentInvocation)
+class _FakeInterceptors_14 extends _i1.SmartFake implements _i15.Interceptors {
+  _FakeInterceptors_14(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeHttpClientAdapter_14 extends _i1.SmartFake
-    implements _i14.HttpClientAdapter {
-  _FakeHttpClientAdapter_14(Object parent, Invocation parentInvocation)
+class _FakeHttpClientAdapter_15 extends _i1.SmartFake
+    implements _i15.HttpClientAdapter {
+  _FakeHttpClientAdapter_15(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeTransformer_15 extends _i1.SmartFake implements _i14.Transformer {
-  _FakeTransformer_15(Object parent, Invocation parentInvocation)
+class _FakeTransformer_16 extends _i1.SmartFake implements _i15.Transformer {
+  _FakeTransformer_16(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeResponse_16<T1> extends _i1.SmartFake implements _i14.Response<T1> {
-  _FakeResponse_16(Object parent, Invocation parentInvocation)
+class _FakeResponse_17<T1> extends _i1.SmartFake implements _i15.Response<T1> {
+  _FakeResponse_17(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeDio_17 extends _i1.SmartFake implements _i14.Dio {
-  _FakeDio_17(Object parent, Invocation parentInvocation)
+class _FakeDio_18 extends _i1.SmartFake implements _i15.Dio {
+  _FakeDio_18(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
@@ -179,37 +186,58 @@ class MockAdminRemoteDataSource extends _i1.Mock
   }
 
   @override
-  _i15.Future<List<_i2.UserEntity>> getAllUsers() =>
+  _i16.Future<List<_i2.UserEntity>> getAllUsers() =>
       (super.noSuchMethod(
             Invocation.method(#getAllUsers, []),
-            returnValue: _i15.Future<List<_i2.UserEntity>>.value(
+            returnValue: _i16.Future<List<_i2.UserEntity>>.value(
               <_i2.UserEntity>[],
             ),
           )
-          as _i15.Future<List<_i2.UserEntity>>);
+          as _i16.Future<List<_i2.UserEntity>>);
 
   @override
-  _i15.Future<List<_i2.UserEntity>> getUnverifiedUsers() =>
+  _i16.Future<List<_i2.UserEntity>> getUnverifiedUsers() =>
       (super.noSuchMethod(
             Invocation.method(#getUnverifiedUsers, []),
-            returnValue: _i15.Future<List<_i2.UserEntity>>.value(
+            returnValue: _i16.Future<List<_i2.UserEntity>>.value(
               <_i2.UserEntity>[],
             ),
           )
-          as _i15.Future<List<_i2.UserEntity>>);
+          as _i16.Future<List<_i2.UserEntity>>);
 
   @override
-  _i15.Future<_i2.UserEntity> verifyUser(int? userId) =>
+  _i16.Future<_i2.UserEntity> verifyUser(int? userId) =>
       (super.noSuchMethod(
             Invocation.method(#verifyUser, [userId]),
-            returnValue: _i15.Future<_i2.UserEntity>.value(
+            returnValue: _i16.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(this, Invocation.method(#verifyUser, [userId])),
             ),
           )
-          as _i15.Future<_i2.UserEntity>);
+          as _i16.Future<_i2.UserEntity>);
 
   @override
-  _i15.Future<_i2.UserEntity> createUser({
+  _i16.Future<_i2.UserEntity> uploadUserPicture(
+    int? userId,
+    List<int>? bytes,
+    String? filename,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#uploadUserPicture, [userId, bytes, filename]),
+            returnValue: _i16.Future<_i2.UserEntity>.value(
+              _FakeUserEntity_0(
+                this,
+                Invocation.method(#uploadUserPicture, [
+                  userId,
+                  bytes,
+                  filename,
+                ]),
+              ),
+            ),
+          )
+          as _i16.Future<_i2.UserEntity>);
+
+  @override
+  _i16.Future<_i2.UserEntity> createUser({
     required String? username,
     required String? email,
     required String? password,
@@ -224,7 +252,7 @@ class MockAdminRemoteDataSource extends _i1.Mock
               #role: role,
               #isVerified: isVerified,
             }),
-            returnValue: _i15.Future<_i2.UserEntity>.value(
+            returnValue: _i16.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(
                 this,
                 Invocation.method(#createUser, [], {
@@ -237,10 +265,10 @@ class MockAdminRemoteDataSource extends _i1.Mock
               ),
             ),
           )
-          as _i15.Future<_i2.UserEntity>);
+          as _i16.Future<_i2.UserEntity>);
 
   @override
-  _i15.Future<_i2.UserEntity> updateUser(
+  _i16.Future<_i2.UserEntity> updateUser(
     int? userId, {
     String? username,
     String? email,
@@ -258,7 +286,7 @@ class MockAdminRemoteDataSource extends _i1.Mock
                 #isVerified: isVerified,
               },
             ),
-            returnValue: _i15.Future<_i2.UserEntity>.value(
+            returnValue: _i16.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(
                 this,
                 Invocation.method(
@@ -274,20 +302,20 @@ class MockAdminRemoteDataSource extends _i1.Mock
               ),
             ),
           )
-          as _i15.Future<_i2.UserEntity>);
+          as _i16.Future<_i2.UserEntity>);
 
   @override
-  _i15.Future<List<_i3.SongEntity>> getAllSongs() =>
+  _i16.Future<List<_i3.SongEntity>> getAllSongs() =>
       (super.noSuchMethod(
             Invocation.method(#getAllSongs, []),
-            returnValue: _i15.Future<List<_i3.SongEntity>>.value(
+            returnValue: _i16.Future<List<_i3.SongEntity>>.value(
               <_i3.SongEntity>[],
             ),
           )
-          as _i15.Future<List<_i3.SongEntity>>);
+          as _i16.Future<List<_i3.SongEntity>>);
 
   @override
-  _i15.Future<_i3.SongEntity> updateSong(
+  _i16.Future<_i3.SongEntity> updateSong(
     int? songId, {
     String? title,
     String? artist,
@@ -300,7 +328,7 @@ class MockAdminRemoteDataSource extends _i1.Mock
               [songId],
               {#title: title, #artist: artist, #album: album, #genre: genre},
             ),
-            returnValue: _i15.Future<_i3.SongEntity>.value(
+            returnValue: _i16.Future<_i3.SongEntity>.value(
               _FakeSongEntity_1(
                 this,
                 Invocation.method(
@@ -316,23 +344,23 @@ class MockAdminRemoteDataSource extends _i1.Mock
               ),
             ),
           )
-          as _i15.Future<_i3.SongEntity>);
+          as _i16.Future<_i3.SongEntity>);
 
   @override
-  _i15.Future<void> deleteSong(int? songId) =>
+  _i16.Future<void> deleteSong(int? songId) =>
       (super.noSuchMethod(
             Invocation.method(#deleteSong, [songId]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 }
 
 /// A class which mocks [AdminRepositoryImpl].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockAdminRepositoryImpl extends _i1.Mock
-    implements _i16.AdminRepositoryImpl {
+    implements _i17.AdminRepositoryImpl {
   MockAdminRepositoryImpl() {
     _i1.throwOnMissingStub(this);
   }
@@ -349,50 +377,72 @@ class MockAdminRepositoryImpl extends _i1.Mock
           as _i4.AdminRemoteDataSource);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i2.UserEntity>>> getAllUsers() =>
+  _i16.Future<_i5.Either<Exception, List<_i2.UserEntity>>> getAllUsers() =>
       (super.noSuchMethod(
             Invocation.method(#getAllUsers, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i2.UserEntity>>>.value(
+                _i16.Future<_i5.Either<Exception, List<_i2.UserEntity>>>.value(
                   _FakeEither_3<Exception, List<_i2.UserEntity>>(
                     this,
                     Invocation.method(#getAllUsers, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i2.UserEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i2.UserEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i2.UserEntity>>>
+  _i16.Future<_i5.Either<Exception, List<_i2.UserEntity>>>
   getUnverifiedUsers() =>
       (super.noSuchMethod(
             Invocation.method(#getUnverifiedUsers, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i2.UserEntity>>>.value(
+                _i16.Future<_i5.Either<Exception, List<_i2.UserEntity>>>.value(
                   _FakeEither_3<Exception, List<_i2.UserEntity>>(
                     this,
                     Invocation.method(#getUnverifiedUsers, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i2.UserEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i2.UserEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i2.UserEntity>> verifyUser(int? userId) =>
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> verifyUser(int? userId) =>
       (super.noSuchMethod(
             Invocation.method(#verifyUser, [userId]),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(#verifyUser, [userId]),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i2.UserEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i2.UserEntity>> createUser({
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> uploadUserPicture(
+    int? userId,
+    List<int>? bytes,
+    String? filename,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#uploadUserPicture, [userId, bytes, filename]),
+            returnValue:
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                  _FakeEither_3<Exception, _i2.UserEntity>(
+                    this,
+                    Invocation.method(#uploadUserPicture, [
+                      userId,
+                      bytes,
+                      filename,
+                    ]),
+                  ),
+                ),
+          )
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
+
+  @override
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> createUser({
     required String? username,
     required String? email,
     required String? password,
@@ -408,7 +458,7 @@ class MockAdminRepositoryImpl extends _i1.Mock
               #isVerified: isVerified,
             }),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(#createUser, [], {
@@ -421,10 +471,10 @@ class MockAdminRepositoryImpl extends _i1.Mock
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i2.UserEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i2.UserEntity>> updateUser(
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> updateUser(
     int? userId, {
     String? username,
     String? email,
@@ -443,7 +493,7 @@ class MockAdminRepositoryImpl extends _i1.Mock
               },
             ),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(
@@ -459,24 +509,24 @@ class MockAdminRepositoryImpl extends _i1.Mock
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i2.UserEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getAllSongs() =>
+  _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getAllSongs() =>
       (super.noSuchMethod(
             Invocation.method(#getAllSongs, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
+                _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
                   _FakeEither_3<Exception, List<_i3.SongEntity>>(
                     this,
                     Invocation.method(#getAllSongs, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i3.SongEntity>> updateSong(
+  _i16.Future<_i5.Either<Exception, _i3.SongEntity>> updateSong(
     int? songId, {
     String? title,
     String? artist,
@@ -490,7 +540,7 @@ class MockAdminRepositoryImpl extends _i1.Mock
               {#title: title, #artist: artist, #album: album, #genre: genre},
             ),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i3.SongEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i3.SongEntity>>.value(
                   _FakeEither_3<Exception, _i3.SongEntity>(
                     this,
                     Invocation.method(
@@ -506,164 +556,187 @@ class MockAdminRepositoryImpl extends _i1.Mock
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i3.SongEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i3.SongEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, void>> deleteSong(int? songId) =>
+  _i16.Future<_i5.Either<Exception, void>> deleteSong(int? songId) =>
       (super.noSuchMethod(
             Invocation.method(#deleteSong, [songId]),
-            returnValue: _i15.Future<_i5.Either<Exception, void>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, void>>.value(
               _FakeEither_3<Exception, void>(
                 this,
                 Invocation.method(#deleteSong, [songId]),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, void>>);
+          as _i16.Future<_i5.Either<Exception, void>>);
 }
 
 /// A class which mocks [AuthRemoteDataSource].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockAuthRemoteDataSource extends _i1.Mock
-    implements _i8.AuthRemoteDataSource {
+    implements _i9.AuthRemoteDataSource {
   MockAuthRemoteDataSource() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<String> login(String? username, String? password) =>
+  _i16.Future<_i6.CaptchaEntity> getCaptcha() =>
       (super.noSuchMethod(
-            Invocation.method(#login, [username, password]),
-            returnValue: _i15.Future<String>.value(
-              _i17.dummyValue<String>(
+            Invocation.method(#getCaptcha, []),
+            returnValue: _i16.Future<_i6.CaptchaEntity>.value(
+              _FakeCaptchaEntity_4(this, Invocation.method(#getCaptcha, [])),
+            ),
+          )
+          as _i16.Future<_i6.CaptchaEntity>);
+
+  @override
+  _i16.Future<String> login(
+    String? username,
+    String? password, {
+    required String? captchaId,
+    required String? captchaAnswer,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(
+              #login,
+              [username, password],
+              {#captchaId: captchaId, #captchaAnswer: captchaAnswer},
+            ),
+            returnValue: _i16.Future<String>.value(
+              _i18.dummyValue<String>(
                 this,
-                Invocation.method(#login, [username, password]),
+                Invocation.method(
+                  #login,
+                  [username, password],
+                  {#captchaId: captchaId, #captchaAnswer: captchaAnswer},
+                ),
               ),
             ),
           )
-          as _i15.Future<String>);
+          as _i16.Future<String>);
 
   @override
-  _i15.Future<_i2.UserEntity> register(
+  _i16.Future<_i2.UserEntity> register(
     String? username,
     String? email,
     String? password,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#register, [username, email, password]),
-            returnValue: _i15.Future<_i2.UserEntity>.value(
+            returnValue: _i16.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(
                 this,
                 Invocation.method(#register, [username, email, password]),
               ),
             ),
           )
-          as _i15.Future<_i2.UserEntity>);
+          as _i16.Future<_i2.UserEntity>);
 
   @override
-  _i15.Future<_i2.UserEntity> getCurrentUser() =>
+  _i16.Future<_i2.UserEntity> getCurrentUser() =>
       (super.noSuchMethod(
             Invocation.method(#getCurrentUser, []),
-            returnValue: _i15.Future<_i2.UserEntity>.value(
+            returnValue: _i16.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(this, Invocation.method(#getCurrentUser, [])),
             ),
           )
-          as _i15.Future<_i2.UserEntity>);
+          as _i16.Future<_i2.UserEntity>);
 
   @override
-  _i15.Future<_i2.UserEntity> updateProfile(
+  _i16.Future<_i2.UserEntity> updateProfile(
     String? username, {
     String? email,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#updateProfile, [username], {#email: email}),
-            returnValue: _i15.Future<_i2.UserEntity>.value(
+            returnValue: _i16.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(
                 this,
                 Invocation.method(#updateProfile, [username], {#email: email}),
               ),
             ),
           )
-          as _i15.Future<_i2.UserEntity>);
+          as _i16.Future<_i2.UserEntity>);
 
   @override
-  _i15.Future<_i2.UserEntity> uploadProfilePicture(
+  _i16.Future<_i2.UserEntity> uploadProfilePicture(
     List<int>? bytes,
     String? filename,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#uploadProfilePicture, [bytes, filename]),
-            returnValue: _i15.Future<_i2.UserEntity>.value(
+            returnValue: _i16.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(
                 this,
                 Invocation.method(#uploadProfilePicture, [bytes, filename]),
               ),
             ),
           )
-          as _i15.Future<_i2.UserEntity>);
+          as _i16.Future<_i2.UserEntity>);
 
   @override
-  _i15.Future<void> changePassword(
+  _i16.Future<void> changePassword(
     String? currentPassword,
     String? newPassword,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#changePassword, [currentPassword, newPassword]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<String?> forgotPassword(String? email) =>
+  _i16.Future<String?> forgotPassword(String? email) =>
       (super.noSuchMethod(
             Invocation.method(#forgotPassword, [email]),
-            returnValue: _i15.Future<String?>.value(),
+            returnValue: _i16.Future<String?>.value(),
           )
-          as _i15.Future<String?>);
+          as _i16.Future<String?>);
 
   @override
-  _i15.Future<void> resetPassword(String? token, String? newPassword) =>
+  _i16.Future<void> resetPassword(String? token, String? newPassword) =>
       (super.noSuchMethod(
             Invocation.method(#resetPassword, [token, newPassword]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 }
 
 /// A class which mocks [MusicRemoteDataSource].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockMusicRemoteDataSource extends _i1.Mock
-    implements _i10.MusicRemoteDataSource {
+    implements _i11.MusicRemoteDataSource {
   MockMusicRemoteDataSource() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<List<_i7.SongModel>> getOnlineSongs() =>
+  _i16.Future<List<_i8.SongModel>> getOnlineSongs() =>
       (super.noSuchMethod(
             Invocation.method(#getOnlineSongs, []),
-            returnValue: _i15.Future<List<_i7.SongModel>>.value(
-              <_i7.SongModel>[],
+            returnValue: _i16.Future<List<_i8.SongModel>>.value(
+              <_i8.SongModel>[],
             ),
           )
-          as _i15.Future<List<_i7.SongModel>>);
+          as _i16.Future<List<_i8.SongModel>>);
 
   @override
-  _i15.Future<_i6.HomeFeedEntity> getHomeFeed() =>
+  _i16.Future<_i7.HomeFeedEntity> getHomeFeed() =>
       (super.noSuchMethod(
             Invocation.method(#getHomeFeed, []),
-            returnValue: _i15.Future<_i6.HomeFeedEntity>.value(
-              _FakeHomeFeedEntity_4(this, Invocation.method(#getHomeFeed, [])),
+            returnValue: _i16.Future<_i7.HomeFeedEntity>.value(
+              _FakeHomeFeedEntity_5(this, Invocation.method(#getHomeFeed, [])),
             ),
           )
-          as _i15.Future<_i6.HomeFeedEntity>);
+          as _i16.Future<_i7.HomeFeedEntity>);
 
   @override
-  _i15.Future<List<_i7.SongModel>> getSongsPage({
+  _i16.Future<List<_i8.SongModel>> getSongsPage({
     required int? skip,
     required int? limit,
     String? query = '',
@@ -674,14 +747,14 @@ class MockMusicRemoteDataSource extends _i1.Mock
               #limit: limit,
               #query: query,
             }),
-            returnValue: _i15.Future<List<_i7.SongModel>>.value(
-              <_i7.SongModel>[],
+            returnValue: _i16.Future<List<_i8.SongModel>>.value(
+              <_i8.SongModel>[],
             ),
           )
-          as _i15.Future<List<_i7.SongModel>>);
+          as _i16.Future<List<_i8.SongModel>>);
 
   @override
-  _i15.Future<List<_i18.AlbumEntity>> getAlbumsPage({
+  _i16.Future<List<_i19.AlbumEntity>> getAlbumsPage({
     required int? skip,
     required int? limit,
     String? query = '',
@@ -692,33 +765,33 @@ class MockMusicRemoteDataSource extends _i1.Mock
               #limit: limit,
               #query: query,
             }),
-            returnValue: _i15.Future<List<_i18.AlbumEntity>>.value(
-              <_i18.AlbumEntity>[],
+            returnValue: _i16.Future<List<_i19.AlbumEntity>>.value(
+              <_i19.AlbumEntity>[],
             ),
           )
-          as _i15.Future<List<_i18.AlbumEntity>>);
+          as _i16.Future<List<_i19.AlbumEntity>>);
 
   @override
-  _i15.Future<List<_i7.SongModel>> getAlbumSongs(String? name) =>
+  _i16.Future<List<_i8.SongModel>> getAlbumSongs(String? name) =>
       (super.noSuchMethod(
             Invocation.method(#getAlbumSongs, [name]),
-            returnValue: _i15.Future<List<_i7.SongModel>>.value(
-              <_i7.SongModel>[],
+            returnValue: _i16.Future<List<_i8.SongModel>>.value(
+              <_i8.SongModel>[],
             ),
           )
-          as _i15.Future<List<_i7.SongModel>>);
+          as _i16.Future<List<_i8.SongModel>>);
 
   @override
-  _i15.Future<void> recordPlay(String? songId) =>
+  _i16.Future<void> recordPlay(String? songId) =>
       (super.noSuchMethod(
             Invocation.method(#recordPlay, [songId]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<_i7.SongModel> uploadSong({
+  _i16.Future<_i8.SongModel> uploadSong({
     required String? title,
     required String? artist,
     String? album,
@@ -733,8 +806,8 @@ class MockMusicRemoteDataSource extends _i1.Mock
               #filePath: filePath,
               #coverImagePath: coverImagePath,
             }),
-            returnValue: _i15.Future<_i7.SongModel>.value(
-              _FakeSongModel_5(
+            returnValue: _i16.Future<_i8.SongModel>.value(
+              _FakeSongModel_6(
                 this,
                 Invocation.method(#uploadSong, [], {
                   #title: title,
@@ -746,58 +819,58 @@ class MockMusicRemoteDataSource extends _i1.Mock
               ),
             ),
           )
-          as _i15.Future<_i7.SongModel>);
+          as _i16.Future<_i8.SongModel>);
 }
 
 /// A class which mocks [MusicLocalDataSource].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockMusicLocalDataSource extends _i1.Mock
-    implements _i11.MusicLocalDataSource {
+    implements _i12.MusicLocalDataSource {
   MockMusicLocalDataSource() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<List<_i7.SongModel>> getLocalSongs() =>
+  _i16.Future<List<_i8.SongModel>> getLocalSongs() =>
       (super.noSuchMethod(
             Invocation.method(#getLocalSongs, []),
-            returnValue: _i15.Future<List<_i7.SongModel>>.value(
-              <_i7.SongModel>[],
+            returnValue: _i16.Future<List<_i8.SongModel>>.value(
+              <_i8.SongModel>[],
             ),
           )
-          as _i15.Future<List<_i7.SongModel>>);
+          as _i16.Future<List<_i8.SongModel>>);
 }
 
 /// A class which mocks [LocalSongOverrideDataSource].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockLocalSongOverrideDataSource extends _i1.Mock
-    implements _i12.LocalSongOverrideDataSource {
+    implements _i13.LocalSongOverrideDataSource {
   MockLocalSongOverrideDataSource() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<List<_i19.LocalSongOverrideModel>> getAll() =>
+  _i16.Future<List<_i20.LocalSongOverrideModel>> getAll() =>
       (super.noSuchMethod(
             Invocation.method(#getAll, []),
-            returnValue: _i15.Future<List<_i19.LocalSongOverrideModel>>.value(
-              <_i19.LocalSongOverrideModel>[],
+            returnValue: _i16.Future<List<_i20.LocalSongOverrideModel>>.value(
+              <_i20.LocalSongOverrideModel>[],
             ),
           )
-          as _i15.Future<List<_i19.LocalSongOverrideModel>>);
+          as _i16.Future<List<_i20.LocalSongOverrideModel>>);
 
   @override
-  _i15.Future<_i19.LocalSongOverrideModel?> getById(String? songId) =>
+  _i16.Future<_i20.LocalSongOverrideModel?> getById(String? songId) =>
       (super.noSuchMethod(
             Invocation.method(#getById, [songId]),
-            returnValue: _i15.Future<_i19.LocalSongOverrideModel?>.value(),
+            returnValue: _i16.Future<_i20.LocalSongOverrideModel?>.value(),
           )
-          as _i15.Future<_i19.LocalSongOverrideModel?>);
+          as _i16.Future<_i20.LocalSongOverrideModel?>);
 
   @override
-  _i15.Future<void> upsert(
+  _i16.Future<void> upsert(
     String? songId, {
     String? title,
     String? artist,
@@ -815,131 +888,155 @@ class MockLocalSongOverrideDataSource extends _i1.Mock
                 #coverImagePath: coverImagePath,
               },
             ),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<void> setBackendSongId(String? songId, int? backendSongId) =>
+  _i16.Future<void> setBackendSongId(String? songId, int? backendSongId) =>
       (super.noSuchMethod(
             Invocation.method(#setBackendSongId, [songId, backendSongId]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 }
 
 /// A class which mocks [SecureStorage].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockSecureStorage extends _i1.Mock implements _i9.SecureStorage {
+class MockSecureStorage extends _i1.Mock implements _i10.SecureStorage {
   MockSecureStorage() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<void> saveToken(String? token) =>
+  _i16.Future<void> saveToken(String? token) =>
       (super.noSuchMethod(
             Invocation.method(#saveToken, [token]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<String?> getToken() =>
+  _i16.Future<String?> getToken() =>
       (super.noSuchMethod(
             Invocation.method(#getToken, []),
-            returnValue: _i15.Future<String?>.value(),
+            returnValue: _i16.Future<String?>.value(),
           )
-          as _i15.Future<String?>);
+          as _i16.Future<String?>);
 
   @override
-  _i15.Future<void> deleteToken() =>
+  _i16.Future<void> deleteToken() =>
       (super.noSuchMethod(
             Invocation.method(#deleteToken, []),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<void> saveUser(String? userJson) =>
+  _i16.Future<void> saveUser(String? userJson) =>
       (super.noSuchMethod(
             Invocation.method(#saveUser, [userJson]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<String?> getUser() =>
+  _i16.Future<String?> getUser() =>
       (super.noSuchMethod(
             Invocation.method(#getUser, []),
-            returnValue: _i15.Future<String?>.value(),
+            returnValue: _i16.Future<String?>.value(),
           )
-          as _i15.Future<String?>);
+          as _i16.Future<String?>);
 
   @override
-  _i15.Future<void> deleteUser() =>
+  _i16.Future<void> deleteUser() =>
       (super.noSuchMethod(
             Invocation.method(#deleteUser, []),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 }
 
 /// A class which mocks [AuthRepositoryImpl].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockAuthRepositoryImpl extends _i1.Mock
-    implements _i20.AuthRepositoryImpl {
+    implements _i21.AuthRepositoryImpl {
   MockAuthRepositoryImpl() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i8.AuthRemoteDataSource get remoteDataSource =>
+  _i9.AuthRemoteDataSource get remoteDataSource =>
       (super.noSuchMethod(
             Invocation.getter(#remoteDataSource),
-            returnValue: _FakeAuthRemoteDataSource_6(
+            returnValue: _FakeAuthRemoteDataSource_7(
               this,
               Invocation.getter(#remoteDataSource),
             ),
           )
-          as _i8.AuthRemoteDataSource);
+          as _i9.AuthRemoteDataSource);
 
   @override
-  _i9.SecureStorage get secureStorage =>
+  _i10.SecureStorage get secureStorage =>
       (super.noSuchMethod(
             Invocation.getter(#secureStorage),
-            returnValue: _FakeSecureStorage_7(
+            returnValue: _FakeSecureStorage_8(
               this,
               Invocation.getter(#secureStorage),
             ),
           )
-          as _i9.SecureStorage);
+          as _i10.SecureStorage);
 
   @override
-  _i15.Future<_i5.Either<Exception, String>> login(
-    String? username,
-    String? password,
-  ) =>
+  _i16.Future<_i5.Either<Exception, _i6.CaptchaEntity>> getCaptcha() =>
       (super.noSuchMethod(
-            Invocation.method(#login, [username, password]),
-            returnValue: _i15.Future<_i5.Either<Exception, String>>.value(
+            Invocation.method(#getCaptcha, []),
+            returnValue:
+                _i16.Future<_i5.Either<Exception, _i6.CaptchaEntity>>.value(
+                  _FakeEither_3<Exception, _i6.CaptchaEntity>(
+                    this,
+                    Invocation.method(#getCaptcha, []),
+                  ),
+                ),
+          )
+          as _i16.Future<_i5.Either<Exception, _i6.CaptchaEntity>>);
+
+  @override
+  _i16.Future<_i5.Either<Exception, String>> login(
+    String? username,
+    String? password, {
+    required String? captchaId,
+    required String? captchaAnswer,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(
+              #login,
+              [username, password],
+              {#captchaId: captchaId, #captchaAnswer: captchaAnswer},
+            ),
+            returnValue: _i16.Future<_i5.Either<Exception, String>>.value(
               _FakeEither_3<Exception, String>(
                 this,
-                Invocation.method(#login, [username, password]),
+                Invocation.method(
+                  #login,
+                  [username, password],
+                  {#captchaId: captchaId, #captchaAnswer: captchaAnswer},
+                ),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, String>>);
+          as _i16.Future<_i5.Either<Exception, String>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i2.UserEntity>> register(
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> register(
     String? username,
     String? email,
     String? password,
@@ -947,64 +1044,64 @@ class MockAuthRepositoryImpl extends _i1.Mock
       (super.noSuchMethod(
             Invocation.method(#register, [username, email, password]),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(#register, [username, email, password]),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i2.UserEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i2.UserEntity>> getCurrentUser() =>
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> getCurrentUser() =>
       (super.noSuchMethod(
             Invocation.method(#getCurrentUser, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(#getCurrentUser, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i2.UserEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
-  _i15.Future<void> cacheUser(_i2.UserEntity? user) =>
+  _i16.Future<void> cacheUser(_i2.UserEntity? user) =>
       (super.noSuchMethod(
             Invocation.method(#cacheUser, [user]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<_i2.UserEntity?> getCachedSession() =>
+  _i16.Future<_i2.UserEntity?> getCachedSession() =>
       (super.noSuchMethod(
             Invocation.method(#getCachedSession, []),
-            returnValue: _i15.Future<_i2.UserEntity?>.value(),
+            returnValue: _i16.Future<_i2.UserEntity?>.value(),
           )
-          as _i15.Future<_i2.UserEntity?>);
+          as _i16.Future<_i2.UserEntity?>);
 
   @override
-  _i15.Future<void> logout() =>
+  _i16.Future<void> logout() =>
       (super.noSuchMethod(
             Invocation.method(#logout, []),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i2.UserEntity>> updateProfile(
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> updateProfile(
     String? username, {
     String? email,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#updateProfile, [username], {#email: email}),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(
@@ -1015,33 +1112,33 @@ class MockAuthRepositoryImpl extends _i1.Mock
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i2.UserEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i2.UserEntity>> uploadProfilePicture(
+  _i16.Future<_i5.Either<Exception, _i2.UserEntity>> uploadProfilePicture(
     List<int>? bytes,
     String? filename,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#uploadProfilePicture, [bytes, filename]),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(#uploadProfilePicture, [bytes, filename]),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i2.UserEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, void>> changePassword(
+  _i16.Future<_i5.Either<Exception, void>> changePassword(
     String? currentPassword,
     String? newPassword,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#changePassword, [currentPassword, newPassword]),
-            returnValue: _i15.Future<_i5.Either<Exception, void>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, void>>.value(
               _FakeEither_3<Exception, void>(
                 this,
                 Invocation.method(#changePassword, [
@@ -1051,123 +1148,123 @@ class MockAuthRepositoryImpl extends _i1.Mock
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, void>>);
+          as _i16.Future<_i5.Either<Exception, void>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, String?>> forgotPassword(String? email) =>
+  _i16.Future<_i5.Either<Exception, String?>> forgotPassword(String? email) =>
       (super.noSuchMethod(
             Invocation.method(#forgotPassword, [email]),
-            returnValue: _i15.Future<_i5.Either<Exception, String?>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, String?>>.value(
               _FakeEither_3<Exception, String?>(
                 this,
                 Invocation.method(#forgotPassword, [email]),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, String?>>);
+          as _i16.Future<_i5.Either<Exception, String?>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, void>> resetPassword(
+  _i16.Future<_i5.Either<Exception, void>> resetPassword(
     String? token,
     String? newPassword,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#resetPassword, [token, newPassword]),
-            returnValue: _i15.Future<_i5.Either<Exception, void>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, void>>.value(
               _FakeEither_3<Exception, void>(
                 this,
                 Invocation.method(#resetPassword, [token, newPassword]),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, void>>);
+          as _i16.Future<_i5.Either<Exception, void>>);
 }
 
 /// A class which mocks [MusicRepositoryImpl].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockMusicRepositoryImpl extends _i1.Mock
-    implements _i21.MusicRepositoryImpl {
+    implements _i22.MusicRepositoryImpl {
   MockMusicRepositoryImpl() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i10.MusicRemoteDataSource get remoteDataSource =>
+  _i11.MusicRemoteDataSource get remoteDataSource =>
       (super.noSuchMethod(
             Invocation.getter(#remoteDataSource),
-            returnValue: _FakeMusicRemoteDataSource_8(
+            returnValue: _FakeMusicRemoteDataSource_9(
               this,
               Invocation.getter(#remoteDataSource),
             ),
           )
-          as _i10.MusicRemoteDataSource);
+          as _i11.MusicRemoteDataSource);
 
   @override
-  _i11.MusicLocalDataSource get localDataSource =>
+  _i12.MusicLocalDataSource get localDataSource =>
       (super.noSuchMethod(
             Invocation.getter(#localDataSource),
-            returnValue: _FakeMusicLocalDataSource_9(
+            returnValue: _FakeMusicLocalDataSource_10(
               this,
               Invocation.getter(#localDataSource),
             ),
           )
-          as _i11.MusicLocalDataSource);
+          as _i12.MusicLocalDataSource);
 
   @override
-  _i12.LocalSongOverrideDataSource get overrideDataSource =>
+  _i13.LocalSongOverrideDataSource get overrideDataSource =>
       (super.noSuchMethod(
             Invocation.getter(#overrideDataSource),
-            returnValue: _FakeLocalSongOverrideDataSource_10(
+            returnValue: _FakeLocalSongOverrideDataSource_11(
               this,
               Invocation.getter(#overrideDataSource),
             ),
           )
-          as _i12.LocalSongOverrideDataSource);
+          as _i13.LocalSongOverrideDataSource);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getOnlineSongs() =>
+  _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getOnlineSongs() =>
       (super.noSuchMethod(
             Invocation.method(#getOnlineSongs, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
+                _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
                   _FakeEither_3<Exception, List<_i3.SongEntity>>(
                     this,
                     Invocation.method(#getOnlineSongs, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i6.HomeFeedEntity>> getHomeFeed() =>
+  _i16.Future<_i5.Either<Exception, _i7.HomeFeedEntity>> getHomeFeed() =>
       (super.noSuchMethod(
             Invocation.method(#getHomeFeed, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i6.HomeFeedEntity>>.value(
-                  _FakeEither_3<Exception, _i6.HomeFeedEntity>(
+                _i16.Future<_i5.Either<Exception, _i7.HomeFeedEntity>>.value(
+                  _FakeEither_3<Exception, _i7.HomeFeedEntity>(
                     this,
                     Invocation.method(#getHomeFeed, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i6.HomeFeedEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i7.HomeFeedEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, void>> recordPlay(String? songId) =>
+  _i16.Future<_i5.Either<Exception, void>> recordPlay(String? songId) =>
       (super.noSuchMethod(
             Invocation.method(#recordPlay, [songId]),
-            returnValue: _i15.Future<_i5.Either<Exception, void>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, void>>.value(
               _FakeEither_3<Exception, void>(
                 this,
                 Invocation.method(#recordPlay, [songId]),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, void>>);
+          as _i16.Future<_i5.Either<Exception, void>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getSongsPage({
+  _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getSongsPage({
     required int? skip,
     required int? limit,
     String? query = '',
@@ -1179,7 +1276,7 @@ class MockMusicRepositoryImpl extends _i1.Mock
               #query: query,
             }),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
+                _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
                   _FakeEither_3<Exception, List<_i3.SongEntity>>(
                     this,
                     Invocation.method(#getSongsPage, [], {
@@ -1190,10 +1287,10 @@ class MockMusicRepositoryImpl extends _i1.Mock
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i18.AlbumEntity>>> getAlbumsPage({
+  _i16.Future<_i5.Either<Exception, List<_i19.AlbumEntity>>> getAlbumsPage({
     required int? skip,
     required int? limit,
     String? query = '',
@@ -1205,10 +1302,10 @@ class MockMusicRepositoryImpl extends _i1.Mock
               #query: query,
             }),
             returnValue:
-                _i15.Future<
-                  _i5.Either<Exception, List<_i18.AlbumEntity>>
+                _i16.Future<
+                  _i5.Either<Exception, List<_i19.AlbumEntity>>
                 >.value(
-                  _FakeEither_3<Exception, List<_i18.AlbumEntity>>(
+                  _FakeEither_3<Exception, List<_i19.AlbumEntity>>(
                     this,
                     Invocation.method(#getAlbumsPage, [], {
                       #skip: skip,
@@ -1218,40 +1315,40 @@ class MockMusicRepositoryImpl extends _i1.Mock
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i18.AlbumEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i19.AlbumEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getAlbumSongs(
+  _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getAlbumSongs(
     String? name,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#getAlbumSongs, [name]),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
+                _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
                   _FakeEither_3<Exception, List<_i3.SongEntity>>(
                     this,
                     Invocation.method(#getAlbumSongs, [name]),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getLocalSongs() =>
+  _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getLocalSongs() =>
       (super.noSuchMethod(
             Invocation.method(#getLocalSongs, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
+                _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
                   _FakeEither_3<Exception, List<_i3.SongEntity>>(
                     this,
                     Invocation.method(#getLocalSongs, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, void>> updateLocalSongMetadata(
+  _i16.Future<_i5.Either<Exception, void>> updateLocalSongMetadata(
     String? songId, {
     String? title,
     String? artist,
@@ -1269,7 +1366,7 @@ class MockMusicRepositoryImpl extends _i1.Mock
                 #coverImagePath: coverImagePath,
               },
             ),
-            returnValue: _i15.Future<_i5.Either<Exception, void>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, void>>.value(
               _FakeEither_3<Exception, void>(
                 this,
                 Invocation.method(
@@ -1285,10 +1382,10 @@ class MockMusicRepositoryImpl extends _i1.Mock
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, void>>);
+          as _i16.Future<_i5.Either<Exception, void>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i3.SongEntity>> uploadLocalSongToPublic(
+  _i16.Future<_i5.Either<Exception, _i3.SongEntity>> uploadLocalSongToPublic(
     _i3.SongEntity? song, {
     String? coverImagePath,
   }) =>
@@ -1299,7 +1396,7 @@ class MockMusicRepositoryImpl extends _i1.Mock
               {#coverImagePath: coverImagePath},
             ),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i3.SongEntity>>.value(
+                _i16.Future<_i5.Either<Exception, _i3.SongEntity>>.value(
                   _FakeEither_3<Exception, _i3.SongEntity>(
                     this,
                     Invocation.method(
@@ -1310,25 +1407,25 @@ class MockMusicRepositoryImpl extends _i1.Mock
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i3.SongEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i3.SongEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i22.LocalSongOverrideEntity>>>
+  _i16.Future<_i5.Either<Exception, List<_i23.LocalSongOverrideEntity>>>
   getLocalSongOverrides() =>
       (super.noSuchMethod(
             Invocation.method(#getLocalSongOverrides, []),
             returnValue:
-                _i15.Future<
-                  _i5.Either<Exception, List<_i22.LocalSongOverrideEntity>>
+                _i16.Future<
+                  _i5.Either<Exception, List<_i23.LocalSongOverrideEntity>>
                 >.value(
-                  _FakeEither_3<Exception, List<_i22.LocalSongOverrideEntity>>(
+                  _FakeEither_3<Exception, List<_i23.LocalSongOverrideEntity>>(
                     this,
                     Invocation.method(#getLocalSongOverrides, []),
                   ),
                 ),
           )
-          as _i15.Future<
-            _i5.Either<Exception, List<_i22.LocalSongOverrideEntity>>
+          as _i16.Future<
+            _i5.Either<Exception, List<_i23.LocalSongOverrideEntity>>
           >);
 }
 
@@ -1336,50 +1433,50 @@ class MockMusicRepositoryImpl extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockBookFileDataSource extends _i1.Mock
-    implements _i23.BookFileDataSource {
+    implements _i24.BookFileDataSource {
   MockBookFileDataSource() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<List<_i24.BookFileModel>> scanPdfs() =>
+  _i16.Future<List<_i25.BookFileModel>> scanPdfs() =>
       (super.noSuchMethod(
             Invocation.method(#scanPdfs, []),
-            returnValue: _i15.Future<List<_i24.BookFileModel>>.value(
-              <_i24.BookFileModel>[],
+            returnValue: _i16.Future<List<_i25.BookFileModel>>.value(
+              <_i25.BookFileModel>[],
             ),
           )
-          as _i15.Future<List<_i24.BookFileModel>>);
+          as _i16.Future<List<_i25.BookFileModel>>);
 }
 
 /// A class which mocks [BookLibraryDataSource].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockBookLibraryDataSource extends _i1.Mock
-    implements _i25.BookLibraryDataSource {
+    implements _i26.BookLibraryDataSource {
   MockBookLibraryDataSource() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<List<_i13.BookModel>> getAll() =>
+  _i16.Future<List<_i14.BookModel>> getAll() =>
       (super.noSuchMethod(
             Invocation.method(#getAll, []),
-            returnValue: _i15.Future<List<_i13.BookModel>>.value(
-              <_i13.BookModel>[],
+            returnValue: _i16.Future<List<_i14.BookModel>>.value(
+              <_i14.BookModel>[],
             ),
           )
-          as _i15.Future<List<_i13.BookModel>>);
+          as _i16.Future<List<_i14.BookModel>>);
 
   @override
-  _i15.Future<_i13.BookModel> add({
+  _i16.Future<_i14.BookModel> add({
     required String? filePath,
     required String? title,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#add, [], {#filePath: filePath, #title: title}),
-            returnValue: _i15.Future<_i13.BookModel>.value(
-              _FakeBookModel_11(
+            returnValue: _i16.Future<_i14.BookModel>.value(
+              _FakeBookModel_12(
                 this,
                 Invocation.method(#add, [], {
                   #filePath: filePath,
@@ -1388,201 +1485,201 @@ class MockBookLibraryDataSource extends _i1.Mock
               ),
             ),
           )
-          as _i15.Future<_i13.BookModel>);
+          as _i16.Future<_i14.BookModel>);
 
   @override
-  _i15.Future<void> remove(int? id) =>
+  _i16.Future<void> remove(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#remove, [id]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<void> setFavorite(int? id, bool? isFavorite) =>
+  _i16.Future<void> setFavorite(int? id, bool? isFavorite) =>
       (super.noSuchMethod(
             Invocation.method(#setFavorite, [id, isFavorite]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 
   @override
-  _i15.Future<void> setLastPage(int? id, int? lastPage) =>
+  _i16.Future<void> setLastPage(int? id, int? lastPage) =>
       (super.noSuchMethod(
             Invocation.method(#setLastPage, [id, lastPage]),
-            returnValue: _i15.Future<void>.value(),
-            returnValueForMissingStub: _i15.Future<void>.value(),
+            returnValue: _i16.Future<void>.value(),
+            returnValueForMissingStub: _i16.Future<void>.value(),
           )
-          as _i15.Future<void>);
+          as _i16.Future<void>);
 }
 
 /// A class which mocks [ReadingBookRepositoryImpl].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockReadingBookRepositoryImpl extends _i1.Mock
-    implements _i26.ReadingBookRepositoryImpl {
+    implements _i27.ReadingBookRepositoryImpl {
   MockReadingBookRepositoryImpl() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i27.BookFileEntity>>>
+  _i16.Future<_i5.Either<Exception, List<_i28.BookFileEntity>>>
   scanDevicePdfs() =>
       (super.noSuchMethod(
             Invocation.method(#scanDevicePdfs, []),
             returnValue:
-                _i15.Future<
-                  _i5.Either<Exception, List<_i27.BookFileEntity>>
+                _i16.Future<
+                  _i5.Either<Exception, List<_i28.BookFileEntity>>
                 >.value(
-                  _FakeEither_3<Exception, List<_i27.BookFileEntity>>(
+                  _FakeEither_3<Exception, List<_i28.BookFileEntity>>(
                     this,
                     Invocation.method(#scanDevicePdfs, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i27.BookFileEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i28.BookFileEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i28.BookEntity>>> getGallery() =>
+  _i16.Future<_i5.Either<Exception, List<_i29.BookEntity>>> getGallery() =>
       (super.noSuchMethod(
             Invocation.method(#getGallery, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i28.BookEntity>>>.value(
-                  _FakeEither_3<Exception, List<_i28.BookEntity>>(
+                _i16.Future<_i5.Either<Exception, List<_i29.BookEntity>>>.value(
+                  _FakeEither_3<Exception, List<_i29.BookEntity>>(
                     this,
                     Invocation.method(#getGallery, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i28.BookEntity>>>);
+          as _i16.Future<_i5.Either<Exception, List<_i29.BookEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i28.BookEntity>> addToGallery(
-    _i27.BookFileEntity? file,
+  _i16.Future<_i5.Either<Exception, _i29.BookEntity>> addToGallery(
+    _i28.BookFileEntity? file,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#addToGallery, [file]),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i28.BookEntity>>.value(
-                  _FakeEither_3<Exception, _i28.BookEntity>(
+                _i16.Future<_i5.Either<Exception, _i29.BookEntity>>.value(
+                  _FakeEither_3<Exception, _i29.BookEntity>(
                     this,
                     Invocation.method(#addToGallery, [file]),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i28.BookEntity>>);
+          as _i16.Future<_i5.Either<Exception, _i29.BookEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i5.Unit>> removeFromGallery(int? id) =>
+  _i16.Future<_i5.Either<Exception, _i5.Unit>> removeFromGallery(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#removeFromGallery, [id]),
-            returnValue: _i15.Future<_i5.Either<Exception, _i5.Unit>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, _i5.Unit>>.value(
               _FakeEither_3<Exception, _i5.Unit>(
                 this,
                 Invocation.method(#removeFromGallery, [id]),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, _i5.Unit>>);
+          as _i16.Future<_i5.Either<Exception, _i5.Unit>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i5.Unit>> toggleFavorite(
+  _i16.Future<_i5.Either<Exception, _i5.Unit>> toggleFavorite(
     int? id,
     bool? isFavorite,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#toggleFavorite, [id, isFavorite]),
-            returnValue: _i15.Future<_i5.Either<Exception, _i5.Unit>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, _i5.Unit>>.value(
               _FakeEither_3<Exception, _i5.Unit>(
                 this,
                 Invocation.method(#toggleFavorite, [id, isFavorite]),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, _i5.Unit>>);
+          as _i16.Future<_i5.Either<Exception, _i5.Unit>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i5.Unit>> updateProgress(
+  _i16.Future<_i5.Either<Exception, _i5.Unit>> updateProgress(
     int? id,
     int? lastPage,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#updateProgress, [id, lastPage]),
-            returnValue: _i15.Future<_i5.Either<Exception, _i5.Unit>>.value(
+            returnValue: _i16.Future<_i5.Either<Exception, _i5.Unit>>.value(
               _FakeEither_3<Exception, _i5.Unit>(
                 this,
                 Invocation.method(#updateProgress, [id, lastPage]),
               ),
             ),
           )
-          as _i15.Future<_i5.Either<Exception, _i5.Unit>>);
+          as _i16.Future<_i5.Either<Exception, _i5.Unit>>);
 }
 
 /// A class which mocks [Dio].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockDio extends _i1.Mock implements _i14.Dio {
+class MockDio extends _i1.Mock implements _i15.Dio {
   MockDio() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i14.BaseOptions get options =>
+  _i15.BaseOptions get options =>
       (super.noSuchMethod(
             Invocation.getter(#options),
-            returnValue: _FakeBaseOptions_12(this, Invocation.getter(#options)),
+            returnValue: _FakeBaseOptions_13(this, Invocation.getter(#options)),
           )
-          as _i14.BaseOptions);
+          as _i15.BaseOptions);
 
   @override
-  _i14.Interceptors get interceptors =>
+  _i15.Interceptors get interceptors =>
       (super.noSuchMethod(
             Invocation.getter(#interceptors),
-            returnValue: _FakeInterceptors_13(
+            returnValue: _FakeInterceptors_14(
               this,
               Invocation.getter(#interceptors),
             ),
           )
-          as _i14.Interceptors);
+          as _i15.Interceptors);
 
   @override
-  _i14.HttpClientAdapter get httpClientAdapter =>
+  _i15.HttpClientAdapter get httpClientAdapter =>
       (super.noSuchMethod(
             Invocation.getter(#httpClientAdapter),
-            returnValue: _FakeHttpClientAdapter_14(
+            returnValue: _FakeHttpClientAdapter_15(
               this,
               Invocation.getter(#httpClientAdapter),
             ),
           )
-          as _i14.HttpClientAdapter);
+          as _i15.HttpClientAdapter);
 
   @override
-  _i14.Transformer get transformer =>
+  _i15.Transformer get transformer =>
       (super.noSuchMethod(
             Invocation.getter(#transformer),
-            returnValue: _FakeTransformer_15(
+            returnValue: _FakeTransformer_16(
               this,
               Invocation.getter(#transformer),
             ),
           )
-          as _i14.Transformer);
+          as _i15.Transformer);
 
   @override
-  set options(_i14.BaseOptions? value) => super.noSuchMethod(
+  set options(_i15.BaseOptions? value) => super.noSuchMethod(
     Invocation.setter(#options, value),
     returnValueForMissingStub: null,
   );
 
   @override
-  set httpClientAdapter(_i14.HttpClientAdapter? value) => super.noSuchMethod(
+  set httpClientAdapter(_i15.HttpClientAdapter? value) => super.noSuchMethod(
     Invocation.setter(#httpClientAdapter, value),
     returnValueForMissingStub: null,
   );
 
   @override
-  set transformer(_i14.Transformer? value) => super.noSuchMethod(
+  set transformer(_i15.Transformer? value) => super.noSuchMethod(
     Invocation.setter(#transformer, value),
     returnValueForMissingStub: null,
   );
@@ -1594,12 +1691,12 @@ class MockDio extends _i1.Mock implements _i14.Dio {
   );
 
   @override
-  _i15.Future<_i14.Response<T>> head<T>(
+  _i16.Future<_i15.Response<T>> head<T>(
     String? path, {
     Object? data,
     Map<String, dynamic>? queryParameters,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1612,8 +1709,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #cancelToken: cancelToken,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #head,
@@ -1628,14 +1725,14 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> headUri<T>(
+  _i16.Future<_i15.Response<T>> headUri<T>(
     Uri? uri, {
     Object? data,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1643,8 +1740,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               [uri],
               {#data: data, #options: options, #cancelToken: cancelToken},
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #headUri,
@@ -1654,16 +1751,16 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> get<T>(
+  _i16.Future<_i15.Response<T>> get<T>(
     String? path, {
     Object? data,
     Map<String, dynamic>? queryParameters,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1677,8 +1774,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #get,
@@ -1694,15 +1791,15 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> getUri<T>(
+  _i16.Future<_i15.Response<T>> getUri<T>(
     Uri? uri, {
     Object? data,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1715,8 +1812,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #getUri,
@@ -1731,17 +1828,17 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> post<T>(
+  _i16.Future<_i15.Response<T>> post<T>(
     String? path, {
     Object? data,
     Map<String, dynamic>? queryParameters,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1756,8 +1853,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #post,
@@ -1774,16 +1871,16 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> postUri<T>(
+  _i16.Future<_i15.Response<T>> postUri<T>(
     Uri? uri, {
     Object? data,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1797,8 +1894,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #postUri,
@@ -1814,17 +1911,17 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> put<T>(
+  _i16.Future<_i15.Response<T>> put<T>(
     String? path, {
     Object? data,
     Map<String, dynamic>? queryParameters,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1839,8 +1936,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #put,
@@ -1857,16 +1954,16 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> putUri<T>(
+  _i16.Future<_i15.Response<T>> putUri<T>(
     Uri? uri, {
     Object? data,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1880,8 +1977,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #putUri,
@@ -1897,17 +1994,17 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> patch<T>(
+  _i16.Future<_i15.Response<T>> patch<T>(
     String? path, {
     Object? data,
     Map<String, dynamic>? queryParameters,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1922,8 +2019,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #patch,
@@ -1940,16 +2037,16 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> patchUri<T>(
+  _i16.Future<_i15.Response<T>> patchUri<T>(
     Uri? uri, {
     Object? data,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -1963,8 +2060,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #patchUri,
@@ -1980,15 +2077,15 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> delete<T>(
+  _i16.Future<_i15.Response<T>> delete<T>(
     String? path, {
     Object? data,
     Map<String, dynamic>? queryParameters,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -2001,8 +2098,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #cancelToken: cancelToken,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #delete,
@@ -2017,14 +2114,14 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> deleteUri<T>(
+  _i16.Future<_i15.Response<T>> deleteUri<T>(
     Uri? uri, {
     Object? data,
-    _i14.Options? options,
-    _i14.CancelToken? cancelToken,
+    _i15.Options? options,
+    _i15.CancelToken? cancelToken,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -2032,8 +2129,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               [uri],
               {#data: data, #options: options, #cancelToken: cancelToken},
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #deleteUri,
@@ -2043,20 +2140,20 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<dynamic>> download(
+  _i16.Future<_i15.Response<dynamic>> download(
     String? urlPath,
     dynamic savePath, {
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.ProgressCallback? onReceiveProgress,
     Map<String, dynamic>? queryParameters,
-    _i14.CancelToken? cancelToken,
+    _i15.CancelToken? cancelToken,
     bool? deleteOnError = true,
-    _i14.FileAccessMode? fileAccessMode = _i14.FileAccessMode.write,
+    _i15.FileAccessMode? fileAccessMode = _i15.FileAccessMode.write,
     String? lengthHeader = 'content-length',
     Object? data,
-    _i14.Options? options,
+    _i15.Options? options,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -2073,8 +2170,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #options: options,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<dynamic>>.value(
-              _FakeResponse_16<dynamic>(
+            returnValue: _i16.Future<_i15.Response<dynamic>>.value(
+              _FakeResponse_17<dynamic>(
                 this,
                 Invocation.method(
                   #download,
@@ -2093,19 +2190,19 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<dynamic>>);
+          as _i16.Future<_i15.Response<dynamic>>);
 
   @override
-  _i15.Future<_i14.Response<dynamic>> downloadUri(
+  _i16.Future<_i15.Response<dynamic>> downloadUri(
     Uri? uri,
     dynamic savePath, {
-    _i14.ProgressCallback? onReceiveProgress,
-    _i14.CancelToken? cancelToken,
+    _i15.ProgressCallback? onReceiveProgress,
+    _i15.CancelToken? cancelToken,
     bool? deleteOnError = true,
-    _i14.FileAccessMode? fileAccessMode = _i14.FileAccessMode.write,
+    _i15.FileAccessMode? fileAccessMode = _i15.FileAccessMode.write,
     String? lengthHeader = 'content-length',
     Object? data,
-    _i14.Options? options,
+    _i15.Options? options,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -2121,8 +2218,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #options: options,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<dynamic>>.value(
-              _FakeResponse_16<dynamic>(
+            returnValue: _i16.Future<_i15.Response<dynamic>>.value(
+              _FakeResponse_17<dynamic>(
                 this,
                 Invocation.method(
                   #downloadUri,
@@ -2140,17 +2237,17 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<dynamic>>);
+          as _i16.Future<_i15.Response<dynamic>>);
 
   @override
-  _i15.Future<_i14.Response<T>> request<T>(
+  _i16.Future<_i15.Response<T>> request<T>(
     String? url, {
     Object? data,
     Map<String, dynamic>? queryParameters,
-    _i14.CancelToken? cancelToken,
-    _i14.Options? options,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.CancelToken? cancelToken,
+    _i15.Options? options,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -2165,8 +2262,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #request,
@@ -2183,16 +2280,16 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> requestUri<T>(
+  _i16.Future<_i15.Response<T>> requestUri<T>(
     Uri? uri, {
     Object? data,
-    _i14.CancelToken? cancelToken,
-    _i14.Options? options,
-    _i14.ProgressCallback? onSendProgress,
-    _i14.ProgressCallback? onReceiveProgress,
+    _i15.CancelToken? cancelToken,
+    _i15.Options? options,
+    _i15.ProgressCallback? onSendProgress,
+    _i15.ProgressCallback? onReceiveProgress,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
@@ -2206,8 +2303,8 @@ class MockDio extends _i1.Mock implements _i14.Dio {
                 #onReceiveProgress: onReceiveProgress,
               },
             ),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(
                   #requestUri,
@@ -2223,27 +2320,27 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i15.Future<_i14.Response<T>> fetch<T>(_i14.RequestOptions? requestOptions) =>
+  _i16.Future<_i15.Response<T>> fetch<T>(_i15.RequestOptions? requestOptions) =>
       (super.noSuchMethod(
             Invocation.method(#fetch, [requestOptions]),
-            returnValue: _i15.Future<_i14.Response<T>>.value(
-              _FakeResponse_16<T>(
+            returnValue: _i16.Future<_i15.Response<T>>.value(
+              _FakeResponse_17<T>(
                 this,
                 Invocation.method(#fetch, [requestOptions]),
               ),
             ),
           )
-          as _i15.Future<_i14.Response<T>>);
+          as _i16.Future<_i15.Response<T>>);
 
   @override
-  _i14.Dio clone({
-    _i14.BaseOptions? options,
-    _i14.Interceptors? interceptors,
-    _i14.HttpClientAdapter? httpClientAdapter,
-    _i14.Transformer? transformer,
+  _i15.Dio clone({
+    _i15.BaseOptions? options,
+    _i15.Interceptors? interceptors,
+    _i15.HttpClientAdapter? httpClientAdapter,
+    _i15.Transformer? transformer,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#clone, [], {
@@ -2252,7 +2349,7 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               #httpClientAdapter: httpClientAdapter,
               #transformer: transformer,
             }),
-            returnValue: _FakeDio_17(
+            returnValue: _FakeDio_18(
               this,
               Invocation.method(#clone, [], {
                 #options: options,
@@ -2262,5 +2359,5 @@ class MockDio extends _i1.Mock implements _i14.Dio {
               }),
             ),
           )
-          as _i14.Dio);
+          as _i15.Dio);
 }

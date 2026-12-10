@@ -3,6 +3,8 @@ import 'package:mockito/mockito.dart';
 import 'package:flutter_app/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart';
 import '../../../../mocks.mocks.dart';
+import 'package:flutter_app/features/auth/domain/entities/captcha_entity.dart';
+import 'dart:typed_data';
 
 void main() {
   late MockAuthRemoteDataSource mockRemote;
@@ -29,11 +31,21 @@ void main() {
   group('login', () {
     test('success returns Right(token) and saves token to storage', () async {
       when(
-        mockRemote.login(any, any),
+        mockRemote.login(
+          any,
+          any,
+          captchaId: anyNamed('captchaId'),
+          captchaAnswer: anyNamed('captchaAnswer'),
+        ),
       ).thenAnswer((_) async => 'access_token_123');
       when(mockStorage.saveToken(any)).thenAnswer((_) async {});
 
-      final result = await repository.login('testuser', 'password');
+      final result = await repository.login(
+        'testuser',
+        'password',
+        captchaId: 'c',
+        captchaAnswer: 'A',
+      );
 
       expect(result.isRight(), true);
       result.fold(
@@ -44,17 +56,41 @@ void main() {
     });
 
     test('data source throws → returns Left(Exception)', () async {
-      when(mockRemote.login(any, any)).thenThrow(Exception('Network error'));
+      when(
+        mockRemote.login(
+          any,
+          any,
+          captchaId: anyNamed('captchaId'),
+          captchaAnswer: anyNamed('captchaAnswer'),
+        ),
+      ).thenThrow(Exception('Network error'));
 
-      final result = await repository.login('testuser', 'wrong');
+      final result = await repository.login(
+        'testuser',
+        'wrong',
+        captchaId: 'c',
+        captchaAnswer: 'A',
+      );
 
       expect(result.isLeft(), true);
     });
 
     test('does not save token when data source throws', () async {
-      when(mockRemote.login(any, any)).thenThrow(Exception('fail'));
+      when(
+        mockRemote.login(
+          any,
+          any,
+          captchaId: anyNamed('captchaId'),
+          captchaAnswer: anyNamed('captchaAnswer'),
+        ),
+      ).thenThrow(Exception('fail'));
 
-      await repository.login('testuser', 'wrong');
+      await repository.login(
+        'testuser',
+        'wrong',
+        captchaId: 'c',
+        captchaAnswer: 'A',
+      );
 
       verifyNever(mockStorage.saveToken(any));
     });
@@ -92,6 +128,14 @@ void main() {
 
       expect(result.isLeft(), true);
     });
+  });
+
+  test('getCaptcha Right / Left', () async {
+    final captcha = CaptchaEntity(id: 'c', image: Uint8List(0));
+    when(mockRemote.getCaptcha()).thenAnswer((_) async => captcha);
+    expect((await repository.getCaptcha()).isRight(), true);
+    when(mockRemote.getCaptcha()).thenThrow(Exception('x'));
+    expect((await repository.getCaptcha()).isLeft(), true);
   });
 
   group('getCurrentUser', () {

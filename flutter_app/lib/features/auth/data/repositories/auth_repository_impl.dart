@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:dartz/dartz.dart';
 import '../../../../core/network/secure_storage.dart';
+import '../../domain/entities/captcha_entity.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_data_source.dart';
@@ -15,12 +16,28 @@ class AuthRepositoryImpl implements AuthRepository {
   });
 
   @override
+  Future<Either<Exception, CaptchaEntity>> getCaptcha() async {
+    try {
+      return Right(await remoteDataSource.getCaptcha());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Exception, String>> login(
     String username,
-    String password,
-  ) async {
+    String password, {
+    required String captchaId,
+    required String captchaAnswer,
+  }) async {
     try {
-      final token = await remoteDataSource.login(username, password);
+      final token = await remoteDataSource.login(
+        username,
+        password,
+        captchaId: captchaId,
+        captchaAnswer: captchaAnswer,
+      );
       await secureStorage.saveToken(token);
       return Right(token);
     } catch (e) {

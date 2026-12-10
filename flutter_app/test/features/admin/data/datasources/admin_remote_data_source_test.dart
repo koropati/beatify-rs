@@ -92,6 +92,37 @@ void main() {
     });
   });
 
+  group('uploadUserPicture', () {
+    test('posts image as multipart to admin endpoint', () async {
+      when(
+        dio.post(any, data: anyNamed('data')),
+      ).thenAnswer((_) async => _resp(200, _user(2, 'b')));
+      final u = await ds.uploadUserPicture(2, [1, 2, 3], 'foto.JPG');
+      expect(u.id, 2);
+      final form =
+          verify(
+                dio.post(
+                  '/admin/users/2/picture',
+                  data: captureAnyNamed('data'),
+                ),
+              ).captured.single
+              as FormData;
+      final file = form.files.single;
+      expect((file.key, file.value.filename), ('file', 'foto.JPG'));
+      expect(file.value.contentType.toString(), 'image/jpeg');
+    });
+
+    test('throws with detail on DioException', () async {
+      when(
+        dio.post(any, data: anyNamed('data')),
+      ).thenThrow(_dioErr('Not an image'));
+      expect(
+        () => ds.uploadUserPicture(2, [1], 'a.png'),
+        throwsA(predicate((e) => '$e'.contains('Not an image'))),
+      );
+    });
+  });
+
   group('verifyUser', () {
     test('returns user on 200', () async {
       when(dio.put(any)).thenAnswer((_) async => _resp(200, _user(2, 'b')));

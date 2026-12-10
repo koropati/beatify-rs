@@ -37,19 +37,55 @@ void main() {
     ds = AuthRemoteDataSourceImpl(dio: dio);
   });
 
+  test('getCaptcha decodes the PNG data URI', () async {
+    when(dio.get('/auth/captcha')).thenAnswer(
+      (_) async => _resp(200, {
+        'captcha_id': 'c1',
+        'image': 'data:image/png;base64,iVBORw0KGgo=',
+      }),
+    );
+    final c = await ds.getCaptcha();
+    expect(c.id, 'c1');
+    expect(c.image.take(4), [0x89, 0x50, 0x4E, 0x47]);
+  });
+
+  test('login sends captcha fields', () async {
+    when(
+      dio.post(any, data: anyNamed('data')),
+    ).thenAnswer((_) async => _resp(200, {'access_token': 'tok'}));
+    await ds.login('u', 'p', captchaId: 'c1', captchaAnswer: 'AB2CD');
+    final form =
+        verify(
+              dio.post('/auth/login', data: captureAnyNamed('data')),
+            ).captured.single
+            as FormData;
+    expect(Map.fromEntries(form.fields), {
+      'username': 'u',
+      'password': 'p',
+      'captcha_id': 'c1',
+      'captcha_answer': 'AB2CD',
+    });
+  });
+
   group('login', () {
     test('returns access_token on 200', () async {
       when(
         dio.post(any, data: anyNamed('data')),
       ).thenAnswer((_) async => _resp(200, {'access_token': 'tok'}));
-      expect(await ds.login('u', 'p'), 'tok');
+      expect(
+        await ds.login('u', 'p', captchaId: 'c', captchaAnswer: 'A'),
+        'tok',
+      );
     });
 
     test('throws on non-200', () async {
       when(
         dio.post(any, data: anyNamed('data')),
       ).thenAnswer((_) async => _resp(500));
-      expect(() => ds.login('u', 'p'), throwsA(isA<Exception>()));
+      expect(
+        () => ds.login('u', 'p', captchaId: 'c', captchaAnswer: 'A'),
+        throwsA(isA<Exception>()),
+      );
     });
 
     test('throws with detail on DioException', () async {
@@ -57,7 +93,7 @@ void main() {
         dio.post(any, data: anyNamed('data')),
       ).thenThrow(_dioErr('Bad creds'));
       expect(
-        () => ds.login('u', 'p'),
+        () => ds.login('u', 'p', captchaId: 'c', captchaAnswer: 'A'),
         throwsA(predicate((e) => '$e'.contains('Bad creds'))),
       );
     });

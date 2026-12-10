@@ -5,6 +5,8 @@ import 'package:mockito/mockito.dart';
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart';
 import 'package:flutter_app/features/auth/presentation/providers/auth_providers.dart';
 import '../../../../mocks.mocks.dart';
+import 'package:flutter_app/features/auth/domain/entities/captcha_entity.dart';
+import 'dart:typed_data';
 
 Future<void> pump([int times = 3]) async {
   for (var i = 0; i < times; i++) {
@@ -174,13 +176,18 @@ void main() {
       await pump();
 
       when(
-        mockRepo.login(any, any),
+        mockRepo.login(
+          any,
+          any,
+          captchaId: anyNamed('captchaId'),
+          captchaAnswer: anyNamed('captchaAnswer'),
+        ),
       ).thenAnswer((_) async => Right('token_abc'));
       when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
 
       await container
           .read(authStateProvider.notifier)
-          .login('testuser', 'password');
+          .login('testuser', 'password', captchaId: 'c', captchaAnswer: 'A');
       await pump();
 
       final state = container.read(authStateProvider);
@@ -195,12 +202,17 @@ void main() {
       await pump();
 
       when(
-        mockRepo.login(any, any),
+        mockRepo.login(
+          any,
+          any,
+          captchaId: anyNamed('captchaId'),
+          captchaAnswer: anyNamed('captchaAnswer'),
+        ),
       ).thenAnswer((_) async => Left(Exception('Wrong credentials')));
 
       await container
           .read(authStateProvider.notifier)
-          .login('user', 'wrongpass');
+          .login('user', 'wrongpass', captchaId: 'c', captchaAnswer: 'A');
       await pump();
 
       final state = container.read(authStateProvider);
@@ -213,15 +225,44 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.login(any, any)).thenAnswer((_) async => Right('token'));
+      when(
+        mockRepo.login(
+          any,
+          any,
+          captchaId: anyNamed('captchaId'),
+          captchaAnswer: anyNamed('captchaAnswer'),
+        ),
+      ).thenAnswer((_) async => Right('token'));
       when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
 
       await container
           .read(authStateProvider.notifier)
-          .login('myuser', 'mypass');
+          .login('myuser', 'mypass', captchaId: 'c', captchaAnswer: 'A');
       await pump();
 
-      verify(mockRepo.login('myuser', 'mypass')).called(1);
+      verify(
+        mockRepo.login('myuser', 'mypass', captchaId: 'c', captchaAnswer: 'A'),
+      ).called(1);
+    });
+  });
+
+  group('captchaProvider', () {
+    test('returns captcha or throws', () async {
+      final captcha = CaptchaEntity(id: 'c', image: Uint8List(0));
+      when(mockRepo.getCaptcha()).thenAnswer((_) async => Right(captcha));
+      var container = makeContainer();
+      addTearDown(container.dispose);
+      expect((await container.read(captchaProvider.future)).id, 'c');
+
+      when(
+        mockRepo.getCaptcha(),
+      ).thenAnswer((_) async => Left(Exception('offline')));
+      container = makeContainer();
+      addTearDown(container.dispose);
+      await expectLater(
+        container.read(captchaProvider.future),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 
@@ -235,15 +276,35 @@ void main() {
       when(
         mockRepo.register(any, any, any),
       ).thenAnswer((_) async => Right(testUser));
-      when(mockRepo.login(any, any)).thenAnswer((_) async => Right('token'));
+      when(
+        mockRepo.login(
+          any,
+          any,
+          captchaId: anyNamed('captchaId'),
+          captchaAnswer: anyNamed('captchaAnswer'),
+        ),
+      ).thenAnswer((_) async => Right('token'));
       when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
 
       await container
           .read(authStateProvider.notifier)
-          .register('testuser', 'test@test.com', 'password');
+          .register(
+            'testuser',
+            'test@test.com',
+            'password',
+            captchaId: 'c',
+            captchaAnswer: 'A',
+          );
       await pump();
 
-      verify(mockRepo.login('testuser', 'password')).called(1);
+      verify(
+        mockRepo.login(
+          'testuser',
+          'password',
+          captchaId: 'c',
+          captchaAnswer: 'A',
+        ),
+      ).called(1);
     });
 
     test('failed register sets state to error', () async {
@@ -258,7 +319,13 @@ void main() {
 
       await container
           .read(authStateProvider.notifier)
-          .register('user', 'dup@test.com', 'pass');
+          .register(
+            'user',
+            'dup@test.com',
+            'pass',
+            captchaId: 'c',
+            captchaAnswer: 'A',
+          );
       await pump();
 
       final state = container.read(authStateProvider);

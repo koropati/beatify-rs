@@ -1,8 +1,15 @@
 import 'package:dio/dio.dart';
+import '../../domain/entities/captcha_entity.dart';
 import '../../domain/entities/user_entity.dart';
 
 abstract class AuthRemoteDataSource {
-  Future<String> login(String username, String password);
+  Future<CaptchaEntity> getCaptcha();
+  Future<String> login(
+    String username,
+    String password, {
+    required String captchaId,
+    required String captchaAnswer,
+  });
   Future<UserEntity> register(String username, String email, String password);
   Future<UserEntity> getCurrentUser();
   Future<UserEntity> updateProfile(String username, {String? email});
@@ -18,11 +25,27 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   AuthRemoteDataSourceImpl({required this.dio});
 
   @override
-  Future<String> login(String username, String password) async {
+  Future<CaptchaEntity> getCaptcha() async {
+    final response = await dio.get('/auth/captcha');
+    return CaptchaEntity.fromJson(response.data);
+  }
+
+  @override
+  Future<String> login(
+    String username,
+    String password, {
+    required String captchaId,
+    required String captchaAnswer,
+  }) async {
     try {
       final response = await dio.post(
         '/auth/login',
-        data: FormData.fromMap({'username': username, 'password': password}),
+        data: FormData.fromMap({
+          'username': username,
+          'password': password,
+          'captcha_id': captchaId,
+          'captcha_answer': captchaAnswer,
+        }),
       );
       if (response.statusCode == 200) return response.data['access_token'];
       throw Exception("Login failed");
@@ -88,7 +111,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         'file': MultipartFile.fromBytes(
           bytes,
           filename: filename,
-          contentType: _imageType(filename),
+          contentType: imageType(filename),
         ),
       });
       final response = await dio.post('/users/me/picture', data: formData);
@@ -152,7 +175,8 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
 }
 
 /// Backend menolak file tanpa Content-Type image/*; fromBytes default-nya octet-stream.
-DioMediaType _imageType(String filename) {
+/// Content-Type gambar dari nama file (server menolak upload tanpa `image/*`).
+DioMediaType imageType(String filename) {
   final ext = filename.split('.').last.toLowerCase();
   return DioMediaType('image', ext == 'jpg' ? 'jpeg' : ext);
 }

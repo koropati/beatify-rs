@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import '../../../auth/data/datasources/auth_remote_data_source.dart'
+    show imageType;
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/data/models/song_model.dart';
@@ -7,6 +9,11 @@ abstract class AdminRemoteDataSource {
   Future<List<UserEntity>> getAllUsers();
   Future<List<UserEntity>> getUnverifiedUsers();
   Future<UserEntity> verifyUser(int userId);
+  Future<UserEntity> uploadUserPicture(
+    int userId,
+    List<int> bytes,
+    String filename,
+  );
   Future<UserEntity> createUser({
     required String username,
     required String email,
@@ -70,6 +77,29 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
       throw Exception("Failed to verify user");
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error verifying user");
+    }
+  }
+
+  @override
+  Future<UserEntity> uploadUserPicture(
+    int userId,
+    List<int> bytes,
+    String filename,
+  ) async {
+    try {
+      final response = await dio.post(
+        '/admin/users/$userId/picture',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(
+            bytes,
+            filename: filename,
+            contentType: imageType(filename),
+          ),
+        }),
+      );
+      return UserEntity.fromJson(response.data);
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error uploading picture");
     }
   }
 

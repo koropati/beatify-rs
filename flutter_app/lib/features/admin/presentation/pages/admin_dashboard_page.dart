@@ -1,6 +1,8 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../auth/domain/entities/user_entity.dart';
+import '../../../auth/presentation/widgets/auth_fields.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
 import '../providers/admin_providers.dart';
@@ -224,6 +226,7 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   bool get _isCreate => widget.user == null;
   late String _role;
   late bool _isVerified;
+  PlatformFile? _photo;
   bool _saving = false;
 
   @override
@@ -245,18 +248,32 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
     super.dispose();
   }
 
-  void _snack(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text, {bool error = false}) =>
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(text),
+          backgroundColor: error ? AppColors.danger : AppColors.accent,
+        ),
+      );
+
+  Future<void> _pickPhoto() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      withData: true,
+    );
+    final file = result?.files.single;
+    if (file?.bytes != null) setState(() => _photo = file);
+  }
 
   Future<void> _save() async {
     final username = _username.text.trim();
     final email = _email.text.trim();
     if (username.isEmpty || email.isEmpty) {
-      _snack('Username dan email wajib diisi');
+      _snack('Username dan email wajib diisi', error: true);
       return;
     }
     if (_isCreate && _password.text.length < 6) {
-      _snack('Password minimal 6 karakter');
+      _snack('Password minimal 6 karakter', error: true);
       return;
     }
     setState(() => _saving = true);
@@ -276,108 +293,232 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
             role: _role,
             isVerified: _isVerified,
           );
-    if (!mounted) return;
-    result.fold(
-      (e) {
+    final saved = result.fold((e) {
+      if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-        );
-      },
-      (_) {
-        ref.invalidate(allUsersProvider);
-        ref.invalidate(unverifiedUsersProvider);
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _isCreate ? 'Pengguna dibuat' : 'Pengguna diperbarui',
-            ),
-            backgroundColor: AppColors.accent,
+        _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
+      return null;
+    }, (u) => u);
+    if (saved == null) return;
+    // Foto diunggah setelah data tersimpan (akun baru butuh id-nya dulu).
+    String? photoError;
+    final photo = _photo;
+    if (photo != null) {
+      final r = await repo.uploadUserPicture(
+        saved.id,
+        photo.bytes!,
+        photo.name,
+      );
+      photoError = r.fold(
+        (e) => e.toString().replaceFirst('Exception: ', ''),
+        (_) => null,
+      );
+    }
+    ref.invalidate(allUsersProvider);
+    ref.invalidate(unverifiedUsersProvider);
+    if (!mounted) return;
+    Navigator.pop(context);
+    final done = _isCreate ? 'Pengguna dibuat' : 'Pengguna diperbarui';
+    photoError == null
+        ? _snack(done)
+        : _snack('$done, tetapi foto gagal diunggah: $photoError', error: true);
+  }
+
+  Widget _avatar() {
+    final user = widget.user;
+    final ImageProvider? image = _photo != null
+        ? MemoryImage(_photo!.bytes!)
+        : user?.profilePictureUrl != null
+        ? NetworkImage(user!.profilePictureUrl!)
+        : null;
+    final initial = _username.text.trim().isEmpty
+        ? '?'
+        : _username.text.trim()[0].toUpperCase();
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 44,
+          backgroundColor: AppColors.surfaceHigh,
+          backgroundImage: image,
+          child: image == null
+              ? Text(
+                  initial,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              : null,
+        ),
+        const SizedBox(width: 20),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Foto profil',
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'JPG/PNG/WebP, otomatis diperkecil. Opsional.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : _pickPhoto,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                    label: Text(image == null ? 'Unggah foto' : 'Ganti foto'),
+                  ),
+                  if (_photo != null)
+                    TextButton(
+                      onPressed: _saving
+                          ? null
+                          : () => setState(() => _photo = null),
+                      child: const Text('Batalkan'),
+                    ),
+                ],
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: Text(
-        _isCreate ? 'Tambah Pengguna' : 'Edit Pengguna',
-        style: const TextStyle(color: Colors.white),
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _DialogField(controller: _username, label: 'Username'),
-            const SizedBox(height: 12),
-            _DialogField(controller: _email, label: 'Email'),
-            const SizedBox(height: 12),
-            if (_isCreate) ...[
-              TextField(
-                controller: _password,
-                obscureText: true,
-                style: const TextStyle(color: Colors.white),
-                decoration: _fieldDecoration(
-                  'Password',
-                ).copyWith(helperText: 'Minimal 6 karakter'),
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
+    Widget pair(Widget a, Widget b) => wide
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: a),
+              const SizedBox(width: 16),
+              Expanded(child: b),
+            ],
+          )
+        : Column(children: [a, const SizedBox(height: 16), b]);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      // Lebar tetap 640 (menyusut otomatis di layar sempit).
+      child: SizedBox(
+        width: 640,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _isCreate ? 'Tambah Pengguna' : 'Edit Pengguna',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Tutup',
+                    onPressed: _saving ? null : () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
               ),
               const SizedBox(height: 20),
-            ],
-            DropdownButtonFormField<String>(
-              initialValue: _role,
-              dropdownColor: AppColors.surfaceHigh,
-              style: const TextStyle(color: Colors.white),
-              decoration: _fieldDecoration('Role'),
-              items: const [
-                DropdownMenuItem(value: 'user', child: Text('User')),
-                DropdownMenuItem(value: 'admin', child: Text('Admin')),
-              ],
-              onChanged: (v) => setState(() => _role = v ?? 'user'),
-            ),
-            const SizedBox(height: 4),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeThumbColor: AppColors.accent,
-              title: const Text(
-                'Verified',
-                style: TextStyle(color: Colors.white, fontSize: 14),
+              _avatar(),
+              const SizedBox(height: 24),
+              pair(
+                TextField(
+                  controller: _username,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Username',
+                    prefixIcon: Icon(Icons.person_outline_rounded),
+                  ),
+                ),
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    prefixIcon: Icon(Icons.mail_outline_rounded),
+                  ),
+                ),
               ),
-              value: _isVerified,
-              onChanged: (v) => setState(() => _isVerified = v),
-            ),
-          ],
+              if (_isCreate) ...[
+                const SizedBox(height: 16),
+                PasswordField(controller: _password),
+                const Padding(
+                  padding: EdgeInsets.only(left: 12, top: 6),
+                  child: Text(
+                    'Minimal 6 karakter',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              pair(
+                DropdownButtonFormField<String>(
+                  initialValue: _role,
+                  decoration: const InputDecoration(
+                    labelText: 'Role',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'user', child: Text('User')),
+                    DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                  ],
+                  onChanged: (v) => setState(() => _role = v ?? 'user'),
+                ),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  title: const Text('Terverifikasi'),
+                  subtitle: const Text(
+                    'Boleh upload lagu',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  value: _isVerified,
+                  onChanged: (v) => setState(() => _isVerified = v),
+                ),
+              ),
+              const SizedBox(height: 28),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _saving ? null : () => Navigator.pop(context),
+                    child: const Text('Batal'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.onAccent,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: Text(_isCreate ? 'Buat pengguna' : 'Simpan'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context),
-          child: const Text(
-            'Batal',
-            style: TextStyle(color: AppColors.textMuted),
-          ),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.accent,
-            foregroundColor: Colors.black,
-          ),
-          onPressed: _saving ? null : _save,
-          child: _saving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    color: Colors.black,
-                    strokeWidth: 2,
-                  ),
-                )
-              : const Text('Simpan'),
-        ),
-      ],
     );
   }
 }

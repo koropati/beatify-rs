@@ -19,7 +19,6 @@ import '../../../admin/presentation/pages/admin_dashboard_page.dart';
 import '../../../auth/presentation/pages/profile_page.dart';
 import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/song_entity.dart';
-import '../../../../core/widgets/max_width.dart';
 import '../../../../core/theme/app_theme.dart';
 
 typedef _Dest = ({IconData icon, IconData selected, String label, Widget page});
@@ -112,11 +111,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final content = Column(
       children: [
         if (isOffline) const _OfflineBanner(),
-        Expanded(
-          child: wide
-              ? MaxWidth(width: 1280, child: dests[index].page)
-              : dests[index].page,
-        ),
+        Expanded(child: dests[index].page),
         const MiniPlayer(),
       ],
     );

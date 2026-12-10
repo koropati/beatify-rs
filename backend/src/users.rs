@@ -71,6 +71,22 @@ pub async fn upload_picture(
     CurrentUser(u): CurrentUser,
     mp: Multipart,
 ) -> ApiResult<Json<UserOut>> {
+    save_picture(&s, u, mp).await
+}
+
+/// Admin mengganti foto profil user lain.
+pub async fn admin_upload_picture(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    Path(id): Path<i64>,
+    mp: Multipart,
+) -> ApiResult<Json<UserOut>> {
+    admin.require_admin()?;
+    let user = find_user(&s, id).await?;
+    save_picture(&s, user, mp).await
+}
+
+async fn save_picture(s: &AppState, u: User, mp: Multipart) -> ApiResult<Json<UserOut>> {
     let mut parts = media::read_multipart(mp).await?;
     let file = media::required(&mut parts, "file")?;
     if !file
@@ -101,7 +117,7 @@ pub async fn upload_picture(
         .await?;
     // Hapus foto lama agar avatar tidak menumpuk di disk.
     media::remove(&s.cfg.media_dir, u.profile_picture.as_deref()).await;
-    Ok(Json(s.user_out(find_user(&s, u.id).await?)))
+    Ok(Json(s.user_out(find_user(s, u.id).await?)))
 }
 
 // ---------- Admin ----------
