@@ -11,9 +11,10 @@ use crate::{ApiResult, AppState, auth::now};
 
 const TTL_SECS: i64 = 5 * 60;
 const LEN: usize = 5;
-const SCALE: u32 = 4;
-const W: u32 = 170;
-const H: u32 = 56;
+// 16:5 (320×100): klien menampilkannya memenuhi kotak captcha dengan rasio sama.
+const SCALE: u32 = 7;
+const W: u32 = 320;
+const H: u32 = 100;
 
 /// Tanpa karakter yang mirip (0/O, 1/I).
 const GLYPHS: [(u8, [u8; 7]); 32] = [
@@ -224,13 +225,13 @@ fn render(code: &[u8]) -> Vec<u8> {
         let (x0, y0) = (rnd(0..W) as f32, rnd(0..H) as f32);
         let (x1, y1) = (rnd(0..W) as f32, rnd(0..H) as f32);
         let c = Rgb([rnd(90..200), rnd(90..200), rnd(90..200)]);
-        for i in 0..=200 {
-            let t = i as f32 / 200.0;
+        for i in 0..=400 {
+            let t = i as f32 / 400.0;
             let (x, y) = ((x0 + (x1 - x0) * t) as u32, (y0 + (y1 - y0) * t) as u32);
             img.put_pixel(x.min(W - 1), y.min(H - 1), c);
         }
     };
-    for _ in 0..4 {
+    for _ in 0..6 {
         line(&mut img);
     }
     for (i, ch) in code.iter().enumerate() {
@@ -240,15 +241,15 @@ fn render(code: &[u8]) -> Vec<u8> {
             .map(|(_, r)| r)
             .unwrap();
         let color = Rgb([rnd(10..90), rnd(10..90), rnd(60..140)]);
-        let x0 = 12 + i as u32 * 30 + rnd(0..6);
-        let y0 = 6 + rnd(0..12);
+        let x0 = 18 + i as u32 * 58 + rnd(0..8);
+        let y0 = 12 + rnd(0..30);
         let slant = rnd(-2i32..=2);
         for (ry, bits) in rows.iter().enumerate() {
             for rx in 0..5u32 {
                 if bits & (0b10000 >> rx) == 0 {
                     continue;
                 }
-                let shift = slant * (3 - ry as i32);
+                let shift = slant * 2 * (3 - ry as i32);
                 for dy in 0..SCALE {
                     for dx in 0..SCALE {
                         let x = (x0 + rx * SCALE + dx) as i32 + shift;
@@ -259,10 +260,10 @@ fn render(code: &[u8]) -> Vec<u8> {
             }
         }
     }
-    for _ in 0..3 {
+    for _ in 0..4 {
         line(&mut img);
     }
-    for _ in 0..250 {
+    for _ in 0..900 {
         let (x, y) = (rnd(0..W), rnd(0..H));
         img.put_pixel(x, y, Rgb([rnd(0..255), rnd(0..255), rnd(0..255)]));
     }

@@ -45,7 +45,8 @@ class _PasswordFieldState extends State<PasswordField> {
   }
 }
 
-/// Gambar captcha + tombol ganti gambar + kolom jawaban.
+/// Captcha: kotak gambar 16:5 (gambar memenuhi kotak) + tombol muat ulang,
+/// lalu kolom jawaban di bawahnya.
 class CaptchaField extends ConsumerWidget {
   const CaptchaField({super.key, required this.controller, this.onSubmitted});
 
@@ -63,52 +64,94 @@ class CaptchaField extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Text.rich(
+          TextSpan(
+            text: 'Captcha ',
+            children: [
+              TextSpan(
+                text: '*',
+                style: TextStyle(color: AppColors.danger),
+              ),
+            ],
+          ),
+          style: TextStyle(
+            color: AppColors.text,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  height: 56,
-                  color: AppColors.surfaceHigh,
-                  alignment: Alignment.center,
-                  child: captcha.when(
-                    data: (c) => Image.memory(
-                      c.image,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      semanticLabel: 'Gambar captcha',
-                    ),
-                    loading: () => const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    error: (_, _) => const Text(
-                      'Captcha gagal dimuat',
-                      style: TextStyle(color: AppColors.danger, fontSize: 12),
+              child: AspectRatio(
+                aspectRatio: 16 / 5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: captcha.when(
+                      skipLoadingOnRefresh: false,
+                      data: (c) => Image.memory(
+                        c.image,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                        gaplessPlayback: true,
+                        semanticLabel: 'Gambar captcha',
+                      ),
+                      loading: () => const ColoredBox(
+                        color: AppColors.surface,
+                        child: SizedBox.expand(),
+                      ),
+                      error: (_, _) => const Center(
+                        child: Text(
+                          'Captcha gagal dimuat',
+                          style: TextStyle(
+                            color: AppColors.danger,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.outlined(
-              tooltip: 'Ganti gambar',
-              onPressed: refresh,
-              icon: const Icon(Icons.refresh_rounded),
+            IconButton(
+              tooltip: 'Muat ulang captcha',
+              style: IconButton.styleFrom(
+                fixedSize: const Size.square(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: captcha.isLoading ? null : refresh,
+              icon: captcha.isLoading
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         TextField(
           controller: controller,
           onSubmitted: onSubmitted,
+          autocorrect: false,
+          enableSuggestions: false,
           textCapitalization: TextCapitalization.characters,
           style: const TextStyle(color: AppColors.text, letterSpacing: 2),
           decoration: const InputDecoration(
-            labelText: 'Kode captcha',
-            hintText: 'Ketik 5 karakter pada gambar',
-            prefixIcon: Icon(Icons.shield_outlined),
+            hintText: 'Masukkan kode captcha',
+            prefixIcon: Icon(Icons.verified_user_outlined),
           ),
         ),
       ],
