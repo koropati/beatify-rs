@@ -1,8 +1,10 @@
 // coverage:ignore-file
 // Wraps permission_handler + dart:io filesystem scan; exercised on device, not unit tests.
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../../../core/web_files/web_files.dart';
 import '../models/book_file_model.dart';
 
 abstract class BookFileDataSource {
@@ -12,6 +14,13 @@ abstract class BookFileDataSource {
 class BookFileDataSourceImpl implements BookFileDataSource {
   @override
   Future<List<BookFileModel>> scanPdfs() async {
+    // Web: PDF yang ditambahkan pengguna ke penyimpanan browser (folder "books").
+    if (kIsWeb) {
+      return [
+        for (final f in await listWebFiles('books'))
+          BookFileModel.fromPath(opfsPath('books', f.name), f.size),
+      ];
+    }
     await _ensurePermission();
 
     final roots = await _candidateRoots();
@@ -21,7 +30,10 @@ class BookFileDataSourceImpl implements BookFileDataSource {
     for (final root in roots) {
       if (!await root.exists()) continue;
       try {
-        await for (final entity in root.list(recursive: true, followLinks: false)) {
+        await for (final entity in root.list(
+          recursive: true,
+          followLinks: false,
+        )) {
           if (entity is! File) continue;
           final path = entity.path;
           if (!path.toLowerCase().endsWith('.pdf')) continue;
@@ -37,7 +49,9 @@ class BookFileDataSourceImpl implements BookFileDataSource {
       }
     }
 
-    results.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    results.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
     return results;
   }
 

@@ -5,6 +5,8 @@ import 'package:on_audio_query/on_audio_query.dart' hide SongModel;
 import 'package:on_audio_query/on_audio_query.dart' as oaq show SongModel;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import '../../../../core/web_files/web_files.dart';
+import '../../domain/entities/album_entity.dart';
 import '../models/song_model.dart';
 
 abstract class MusicLocalDataSource {
@@ -16,10 +18,11 @@ class MusicLocalDataSourceImpl implements MusicLocalDataSource {
 
   @override
   Future<List<SongModel>> getLocalSongs() async {
-    if (kIsWeb) return [];
+    if (kIsWeb) return _webSongs();
 
     final hasPermission = await _checkPermission();
-    if (!hasPermission) throw Exception("Permission denied to read local storage");
+    if (!hasPermission)
+      throw Exception("Permission denied to read local storage");
 
     try {
       final songs = await _audioQuery.querySongs(
@@ -30,20 +33,35 @@ class MusicLocalDataSourceImpl implements MusicLocalDataSource {
       );
       return songs
           .where(_isRealMusic)
-          .map((song) => SongModel(
-                id: song.id.toString(),
-                title: song.title,
-                artist: song.artist ?? "Unknown Artist",
-                album: song.album,
-                duration: (song.duration ?? 0) ~/ 1000,
-                uri: song.data,
-                isLocal: true,
-              ))
+          .map(
+            (song) => SongModel(
+              id: song.id.toString(),
+              title: song.title,
+              artist: song.artist ?? "Unknown Artist",
+              album: song.album,
+              duration: (song.duration ?? 0) ~/ 1000,
+              uri: song.data,
+              isLocal: true,
+            ),
+          )
           .toList();
     } catch (e) {
       throw Exception("Failed to query local songs: $e");
     }
   }
+
+  // Web: lagu yang ditambahkan pengguna ke penyimpanan browser (folder "music").
+  Future<List<SongModel>> _webSongs() async => [
+    for (final f in await listWebFiles('music'))
+      SongModel(
+        id: opfsPath('music', f.name),
+        title: titleFromFileName(f.name),
+        artist: 'Unknown Artist',
+        duration: 0,
+        uri: opfsPath('music', f.name),
+        isLocal: true,
+      ),
+  ];
 
   // Keep only actual songs — drop ringtones, alarms, notifications, recordings,
   // app voice notes, and short system/UI sounds that MediaStore also reports.

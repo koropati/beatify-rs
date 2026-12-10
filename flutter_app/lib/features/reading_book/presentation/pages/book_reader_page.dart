@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:page_flip/page_flip.dart';
 import 'package:pdfx/pdfx.dart';
 import '../../domain/entities/book_entity.dart';
+import '../widgets/book_cover.dart' show openBookPdf;
 import '../../../../core/theme/app_theme.dart';
 
 /// Renders a PDF book page-by-page with a realistic paper-curl flip animation.
@@ -52,7 +53,7 @@ class _BookReaderPageState extends State<BookReaderPage> {
 
   Future<void> _open() async {
     try {
-      final doc = await PdfDocument.openFile(widget.book.filePath);
+      final doc = await openBookPdf(widget.book.filePath);
       final count = doc.pagesCount;
       final initial = _currentPage.clamp(0, max(0, count - 1)).toInt();
       _currentPageNotifier.value = initial;

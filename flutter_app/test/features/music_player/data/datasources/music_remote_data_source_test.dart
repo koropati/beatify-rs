@@ -5,18 +5,21 @@ import 'package:mockito/mockito.dart';
 import 'package:flutter_app/features/music_player/data/datasources/music_remote_data_source.dart';
 import '../../../../mocks.mocks.dart';
 
-Response<dynamic> _resp(int code, [dynamic data]) =>
-    Response(requestOptions: RequestOptions(path: '/'), statusCode: code, data: data);
+Response<dynamic> _resp(int code, [dynamic data]) => Response(
+  requestOptions: RequestOptions(path: '/'),
+  statusCode: code,
+  data: data,
+);
 
 Map<String, dynamic> _uploadedJson() => {
-      'id': 42,
-      'title': 'Song',
-      'artist': 'Artist',
-      'album': 'Album',
-      'duration': 100,
-      'file_url': 'http://localhost:8000/api/songs/stream/42',
-      'cover_image_url': null,
-    };
+  'id': 42,
+  'title': 'Song',
+  'artist': 'Artist',
+  'album': 'Album',
+  'duration': 100,
+  'file_url': 'http://localhost:8000/api/songs/stream/42',
+  'cover_image_url': null,
+};
 
 void main() {
   late MockDio dio;
@@ -40,17 +43,19 @@ void main() {
   });
 
   test('getOnlineSongs returns parsed songs on 200', () async {
-    when(dio.get(any)).thenAnswer((_) async => _resp(200, [
-          {
-            'id': 1,
-            'title': 'Song',
-            'artist': 'Artist',
-            'album': null,
-            'duration': 100,
-            'file_url': 'http://localhost:8000/api/songs/stream/1',
-            'cover_image_url': null,
-          }
-        ]));
+    when(dio.get(any)).thenAnswer(
+      (_) async => _resp(200, [
+        {
+          'id': 1,
+          'title': 'Song',
+          'artist': 'Artist',
+          'album': null,
+          'duration': 100,
+          'file_url': 'http://localhost:8000/api/songs/stream/1',
+          'cover_image_url': null,
+        },
+      ]),
+    );
 
     final songs = await ds.getOnlineSongs();
     expect(songs.length, 1);
@@ -74,8 +79,9 @@ void main() {
   });
 
   test('uploadSong returns parsed song on 200 with album and cover', () async {
-    when(dio.post(any, data: anyNamed('data')))
-        .thenAnswer((_) async => _resp(200, _uploadedJson()));
+    when(
+      dio.post(any, data: anyNamed('data')),
+    ).thenAnswer((_) async => _resp(200, _uploadedJson()));
 
     final song = await ds.uploadSong(
       title: 'Song',
@@ -91,8 +97,9 @@ void main() {
   });
 
   test('uploadSong works without album and cover', () async {
-    when(dio.post(any, data: anyNamed('data')))
-        .thenAnswer((_) async => _resp(201, _uploadedJson()));
+    when(
+      dio.post(any, data: anyNamed('data')),
+    ).thenAnswer((_) async => _resp(201, _uploadedJson()));
 
     final song = await ds.uploadSong(
       title: 'Song',
@@ -104,17 +111,49 @@ void main() {
   });
 
   test('uploadSong throws on non-2xx', () async {
-    when(dio.post(any, data: anyNamed('data')))
-        .thenAnswer((_) async => _resp(500));
+    when(
+      dio.post(any, data: anyNamed('data')),
+    ).thenAnswer((_) async => _resp(500));
     expect(
       () => ds.uploadSong(title: 'S', artist: 'A', filePath: audioPath),
       throwsA(isA<Exception>()),
     );
   });
 
+  test('uploadSong sends browser-stored (opfs:) files as bytes', () async {
+    final read = <String>[];
+    ds = MusicRemoteDataSourceImpl(
+      dio: dio,
+      readBrowserFile: (dir, name) async {
+        read.add('$dir/$name');
+        return [1, 2, 3];
+      },
+    );
+    when(
+      dio.post('/songs/upload', data: anyNamed('data')),
+    ).thenAnswer((_) async => _resp(200, _uploadedJson()));
+    await ds.uploadSong(title: 'S', artist: 'A', filePath: 'opfs:music/a.mp3');
+    expect(read, ['music/a.mp3']);
+    final form =
+        verify(
+              dio.post('/songs/upload', data: captureAnyNamed('data')),
+            ).captured.single
+            as FormData;
+    expect(form.files.single.value.filename, 'a.mp3');
+  });
+
+  test('default browser reader is unavailable off the web', () async {
+    await expectLater(
+      () =>
+          ds.uploadSong(title: 'S', artist: 'A', filePath: 'opfs:music/a.mp3'),
+      throwsA(isA<Exception>()),
+    );
+  });
+
   test('uploadSong throws when dio throws', () async {
-    when(dio.post(any, data: anyNamed('data')))
-        .thenThrow(Exception('network down'));
+    when(
+      dio.post(any, data: anyNamed('data')),
+    ).thenThrow(Exception('network down'));
     expect(
       () => ds.uploadSong(title: 'S', artist: 'A', filePath: audioPath),
       throwsA(isA<Exception>()),

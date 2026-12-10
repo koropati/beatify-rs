@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
+import '../../../../core/web_files/web_files.dart';
 import '../../domain/entities/album_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_song_override_entity.dart';
@@ -189,8 +190,14 @@ class AudioPlayerController {
     );
   }
 
-  AudioSource _buildSource(SongEntity song) {
-    final uri = song.isLocal ? Uri.file(song.uri) : Uri.parse(song.uri);
+  Future<AudioSource> _buildSource(SongEntity song) async {
+    final Uri uri;
+    if (isOpfsPath(song.uri)) {
+      final (dir, name) = splitOpfsPath(song.uri);
+      uri = Uri.parse(await webFileUrl(dir, name));
+    } else {
+      uri = song.isLocal ? Uri.file(song.uri) : Uri.parse(song.uri);
+    }
     return AudioSource.uri(
       uri,
       tag: MediaItem(
@@ -215,7 +222,7 @@ class AudioPlayerController {
       _ref.read(queueIndexProvider.notifier).state = startIndex;
 
       await _player.setAudioSources(
-        songs.map(_buildSource).toList(),
+        await Future.wait(songs.map(_buildSource)),
         initialIndex: startIndex,
       );
       // Only reflect the song as "now playing" once the source actually loaded.

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/book_entity.dart';
@@ -6,6 +7,44 @@ import '../providers/reading_book_providers.dart';
 import '../widgets/book_cover.dart';
 import 'book_reader_page.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/web_files/web_files.dart';
+
+/// Web: salin PDF pilihan pengguna ke penyimpanan browser lalu masukkan ke galeri.
+Future<void> _importPdfs(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final added = await importWebFiles('books', extensions: const ['pdf']);
+    if (added.isEmpty) return;
+    final controller = ref.read(bookGalleryControllerProvider);
+    for (final name in added) {
+      await controller.addToGallery(
+        BookFileEntity(path: opfsPath('books', name), name: name, sizeBytes: 0),
+      );
+    }
+    ref.invalidate(deviceBookFilesProvider);
+    messenger.showSnackBar(
+      SnackBar(content: Text('${added.length} PDF ditambahkan ke galeri')),
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Gagal menambahkan PDF: $e'),
+        backgroundColor: AppColors.danger,
+      ),
+    );
+  }
+}
+
+class _AddPdfButton extends ConsumerWidget {
+  const _AddPdfButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => FilledButton.icon(
+    onPressed: () => _importPdfs(context, ref),
+    icon: const Icon(Icons.upload_file_rounded),
+    label: const Text('Tambah PDF'),
+  );
+}
 
 class ReadingBookPage extends ConsumerStatefulWidget {
   const ReadingBookPage({super.key});
@@ -50,6 +89,12 @@ class _ReadingBookPageState extends ConsumerState<ReadingBookPage>
           ),
         ),
         actions: [
+          if (kIsWeb)
+            IconButton(
+              tooltip: 'Tambah PDF',
+              icon: const Icon(Icons.upload_file_rounded),
+              onPressed: () => _importPdfs(context, ref),
+            ),
           if (_tabController.index < 2)
             Builder(
               builder: (context) {
@@ -183,7 +228,10 @@ class _GalleryTab extends ConsumerWidget {
                 : 'Belum ada buku di galeri',
             hint: searching
                 ? 'Coba kata kunci lain'
+                : kIsWeb
+                ? 'Pilih file PDF dari perangkatmu. File disimpan di browser ini.'
                 : 'Tambahkan PDF dari tab Galeri File',
+            action: kIsWeb && !searching ? const _AddPdfButton() : null,
           );
         }
         return RefreshIndicator(
@@ -417,10 +465,15 @@ class _FileGalleryTab extends ConsumerWidget {
             icon: searching ? Icons.search_off : Icons.folder_open,
             message: searching
                 ? 'Tidak ada file cocok'
+                : kIsWeb
+                ? 'Belum ada PDF'
                 : 'Tidak ada PDF ditemukan',
             hint: searching
                 ? 'Coba kata kunci lain'
+                : kIsWeb
+                ? 'PDF yang kamu tambahkan akan muncul di sini'
                 : 'Tarik ke bawah untuk memindai ulang',
+            action: kIsWeb && !searching ? const _AddPdfButton() : null,
             onRefresh: () => ref.invalidate(deviceBookFilesProvider),
           );
         }
@@ -575,7 +628,9 @@ class _EmptyState extends StatelessWidget {
     required this.message,
     required this.hint,
     this.onRefresh,
+    this.action,
   });
+  final Widget? action;
   final IconData icon;
   final String message;
   final String hint;
@@ -594,10 +649,15 @@ class _EmptyState extends StatelessWidget {
             style: const TextStyle(color: AppColors.textMuted, fontSize: 16),
           ),
           const SizedBox(height: 8),
-          Text(
-            hint,
-            style: const TextStyle(color: AppColors.textSubtle, fontSize: 13),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(
+              hint,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSubtle, fontSize: 13),
+            ),
           ),
+          if (action != null) ...[const SizedBox(height: 20), action!],
         ],
       ),
     );
@@ -605,7 +665,7 @@ class _EmptyState extends StatelessWidget {
     return RefreshIndicator(
       color: AppColors.accent,
       onRefresh: () async => onRefresh!(),
-      child: ListView(children: [SizedBox(height: 240, child: content)]),
+      child: ListView(children: [SizedBox(height: 340, child: content)]),
     );
   }
 }

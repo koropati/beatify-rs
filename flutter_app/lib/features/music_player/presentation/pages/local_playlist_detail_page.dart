@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
@@ -185,7 +186,7 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
   Widget _buildCover(String? path) {
     if (path != null) {
       final file = File(path);
-      if (file.existsSync()) {
+      if (!kIsWeb && file.existsSync()) {
         return Image.file(file, fit: BoxFit.cover);
       }
     }
@@ -215,34 +216,36 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GestureDetector(
-                onTap: () async {
-                  final result = await FilePicker.platform.pickFiles(
-                    type: FileType.image,
-                  );
-                  if (result?.files.single.path != null) {
-                    setState(() => pickedPath = result!.files.single.path);
-                  }
-                },
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(8),
-                    image: _coverDecoration(
-                      pickedPath ?? current.coverImagePath,
+              if (!kIsWeb)
+                GestureDetector(
+                  onTap: () async {
+                    final result = await FilePicker.platform.pickFiles(
+                      type: FileType.image,
+                    );
+                    if (result?.files.single.path != null) {
+                      setState(() => pickedPath = result!.files.single.path);
+                    }
+                  },
+                  child: Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(8),
+                      image: _coverDecoration(
+                        pickedPath ?? current.coverImagePath,
+                      ),
                     ),
+                    child:
+                        (pickedPath == null && current.coverImagePath == null)
+                        ? const Icon(
+                            Icons.add_photo_alternate,
+                            color: AppColors.textMuted,
+                            size: 32,
+                          )
+                        : null,
                   ),
-                  child: (pickedPath == null && current.coverImagePath == null)
-                      ? const Icon(
-                          Icons.add_photo_alternate,
-                          color: AppColors.textMuted,
-                          size: 32,
-                        )
-                      : null,
                 ),
-              ),
               const SizedBox(height: 16),
               TextField(
                 controller: nameController,
@@ -299,7 +302,7 @@ class LocalPlaylistDetailPage extends ConsumerWidget {
   DecorationImage? _coverDecoration(String? path) {
     if (path == null) return null;
     final file = File(path);
-    if (!file.existsSync()) return null;
+    if (kIsWeb || !file.existsSync()) return null;
     return DecorationImage(image: FileImage(file), fit: BoxFit.cover);
   }
 }

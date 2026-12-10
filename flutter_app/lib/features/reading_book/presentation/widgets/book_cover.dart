@@ -3,10 +3,19 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/web_files/web_files.dart';
 
 /// Renders the first page of a PDF as a book cover. Results are cached in memory
 /// (per file path) and renders are serialised, so each book is rendered once and
 /// the heavy PDF backend is never hit in parallel.
+
+/// Buka PDF dari file perangkat, atau dari penyimpanan browser (`opfs:`) di web.
+Future<PdfDocument> openBookPdf(String path) {
+  if (!isOpfsPath(path)) return PdfDocument.openFile(path);
+  final (dir, name) = splitOpfsPath(path);
+  return PdfDocument.openData(readWebFile(dir, name));
+}
+
 class BookCover extends StatefulWidget {
   const BookCover({super.key, required this.filePath, this.fit = BoxFit.cover});
 
@@ -55,7 +64,7 @@ class _BookCoverState extends State<BookCover> {
         return;
       }
       try {
-        final doc = await PdfDocument.openFile(path);
+        final doc = await openBookPdf(path);
         final page = await doc.getPage(1);
         const width = 240.0;
         final height = page.height * (width / page.width);

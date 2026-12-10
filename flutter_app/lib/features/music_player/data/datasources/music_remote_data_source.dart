@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../../../core/web_files/web_files.dart';
 import '../models/song_model.dart';
 
 abstract class MusicRemoteDataSource {
@@ -15,7 +16,13 @@ abstract class MusicRemoteDataSource {
 class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
   final Dio dio;
 
-  MusicRemoteDataSourceImpl({required this.dio});
+  /// Pembaca file penyimpanan browser (bisa diganti di test).
+  final Future<List<int>> Function(String dir, String name) readBrowserFile;
+
+  MusicRemoteDataSourceImpl({
+    required this.dio,
+    this.readBrowserFile = readWebFile,
+  });
 
   @override
   Future<List<SongModel>> getOnlineSongs() async {
@@ -32,6 +39,16 @@ class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
     }
   }
 
+  /// File perangkat (HP) atau salinan di penyimpanan browser (web, `opfs:`).
+  Future<MultipartFile> _file(String path) async {
+    if (!isOpfsPath(path)) return MultipartFile.fromFile(path);
+    final (dir, name) = splitOpfsPath(path);
+    return MultipartFile.fromBytes(
+      await readBrowserFile(dir, name),
+      filename: name,
+    );
+  }
+
   @override
   Future<SongModel> uploadSong({
     required String title,
@@ -45,13 +62,12 @@ class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
         'title': title,
         'artist': artist,
         if (album != null && album.isNotEmpty) 'album': album,
-        'audio_file': await MultipartFile.fromFile(filePath),
+        'audio_file': await _file(filePath),
       });
       if (coverImagePath != null) {
-        formData.files.add(MapEntry(
-          'cover_image',
-          await MultipartFile.fromFile(coverImagePath),
-        ));
+        formData.files.add(
+          MapEntry('cover_image', await MultipartFile.fromFile(coverImagePath)),
+        );
       }
 
       final response = await dio.post('/songs/upload', data: formData);

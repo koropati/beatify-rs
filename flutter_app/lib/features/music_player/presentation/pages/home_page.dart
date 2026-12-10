@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/music_providers.dart';
@@ -61,9 +60,6 @@ class _HomePageState extends ConsumerState<HomePage> {
             showAdmin: showAdmin && !wide,
           ),
         ),
-      // Musik lokal & rak buku memakai penyimpanan perangkat (sqflite, file):
-      // tidak tersedia di browser.
-      if (!kIsWeb)
         (
           icon: Icons.library_music_outlined,
           selected: Icons.library_music_rounded,
@@ -76,7 +72,6 @@ class _HomePageState extends ConsumerState<HomePage> {
         label: 'Playlist',
         page: const PlaylistsPage(),
       ),
-      if (!kIsWeb)
         (
           icon: Icons.menu_book_outlined,
           selected: Icons.menu_book_rounded,

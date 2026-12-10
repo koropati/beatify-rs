@@ -1,7 +1,9 @@
 // coverage:ignore-file
 // Platform SQLite setup — exercised on device, not in unit tests.
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class LocalDatabase {
   static Database? _instance;
@@ -12,23 +14,27 @@ class LocalDatabase {
   }
 
   static Future<Database> _open() async {
-    final dbPath = await getDatabasesPath();
-    return openDatabase(
+    // Web: SQLite (wasm) yang disimpan di IndexedDB browser.
+    final factory = kIsWeb ? databaseFactoryFfiWeb : databaseFactory;
+    final dbPath = kIsWeb ? '' : await getDatabasesPath();
+    return factory.openDatabase(
       join(dbPath, 'beatify.db'),
-      version: 3,
-      onCreate: (db, _) async {
-        await _createPlaylistTables(db);
-        await _createSongOverridesTable(db);
-        await _createBooksTable(db);
-      },
-      onUpgrade: (db, oldVersion, _) async {
-        if (oldVersion < 2) {
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, _) async {
+          await _createPlaylistTables(db);
           await _createSongOverridesTable(db);
-        }
-        if (oldVersion < 3) {
           await _createBooksTable(db);
-        }
-      },
+        },
+        onUpgrade: (db, oldVersion, _) async {
+          if (oldVersion < 2) {
+            await _createSongOverridesTable(db);
+          }
+          if (oldVersion < 3) {
+            await _createBooksTable(db);
+          }
+        },
+      ),
     );
   }
 

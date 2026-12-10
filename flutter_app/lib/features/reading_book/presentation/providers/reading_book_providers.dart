@@ -64,7 +64,9 @@ final favoriteBooksProvider = FutureProvider<List<BookEntity>>((ref) async {
 });
 
 /// PDF files discovered on the device (the "file gallery").
-final deviceBookFilesProvider = FutureProvider<List<BookFileEntity>>((ref) async {
+final deviceBookFilesProvider = FutureProvider<List<BookFileEntity>>((
+  ref,
+) async {
   final result = await ref.read(scanDevicePdfsUseCaseProvider).call();
   return result.fold((e) => throw e, (files) => files);
 });
@@ -76,7 +78,9 @@ final bookSearchQueryProvider = StateProvider<String>((ref) => '');
 enum BookViewMode { list, grid }
 
 /// Selected layout for the book gallery (list rows or bookshelf grid).
-final bookViewModeProvider = StateProvider<BookViewMode>((ref) => BookViewMode.list);
+final bookViewModeProvider = StateProvider<BookViewMode>(
+  (ref) => BookViewMode.list,
+);
 
 List<T> _filterByName<T>(List<T> items, String query, String Function(T) name) {
   final q = query.trim().toLowerCase();
@@ -85,22 +89,39 @@ List<T> _filterByName<T>(List<T> items, String query, String Function(T) name) {
 }
 
 /// Gallery filtered by [bookSearchQueryProvider].
-final filteredBookGalleryProvider = FutureProvider<List<BookEntity>>((ref) async {
+final filteredBookGalleryProvider = FutureProvider<List<BookEntity>>((
+  ref,
+) async {
   final books = await ref.watch(bookGalleryProvider.future);
-  return _filterByName(books, ref.watch(bookSearchQueryProvider), (b) => b.title);
+  return _filterByName(
+    books,
+    ref.watch(bookSearchQueryProvider),
+    (b) => b.title,
+  );
 });
 
 /// Favorites filtered by [bookSearchQueryProvider].
-final filteredFavoriteBooksProvider = FutureProvider<List<BookEntity>>((ref) async {
+final filteredFavoriteBooksProvider = FutureProvider<List<BookEntity>>((
+  ref,
+) async {
   final books = await ref.watch(favoriteBooksProvider.future);
-  return _filterByName(books, ref.watch(bookSearchQueryProvider), (b) => b.title);
+  return _filterByName(
+    books,
+    ref.watch(bookSearchQueryProvider),
+    (b) => b.title,
+  );
 });
 
 /// Device PDF files filtered by [bookSearchQueryProvider].
-final filteredDeviceBookFilesProvider =
-    FutureProvider<List<BookFileEntity>>((ref) async {
+final filteredDeviceBookFilesProvider = FutureProvider<List<BookFileEntity>>((
+  ref,
+) async {
   final files = await ref.watch(deviceBookFilesProvider.future);
-  return _filterByName(files, ref.watch(bookSearchQueryProvider), (f) => f.name);
+  return _filterByName(
+    files,
+    ref.watch(bookSearchQueryProvider),
+    (f) => f.name,
+  );
 });
 
 /// Controller for gallery mutations; refreshes the gallery providers on success.
@@ -114,19 +135,23 @@ class BookGalleryController {
   }
 
   Future<void> removeFromGallery(int id) async {
-    final result = await _ref.read(removeBookFromGalleryUseCaseProvider).call(id);
+    final result = await _ref
+        .read(removeBookFromGalleryUseCaseProvider)
+        .call(id);
     result.fold((e) => throw e, (_) => _invalidateGallery());
   }
 
   Future<void> toggleFavorite(int id, bool isFavorite) async {
-    final result =
-        await _ref.read(toggleBookFavoriteUseCaseProvider).call(id, isFavorite);
+    final result = await _ref
+        .read(toggleBookFavoriteUseCaseProvider)
+        .call(id, isFavorite);
     result.fold((e) => throw e, (_) => _invalidateGallery());
   }
 
   Future<void> updateProgress(int id, int lastPage) async {
-    final result =
-        await _ref.read(updateBookProgressUseCaseProvider).call(id, lastPage);
+    final result = await _ref
+        .read(updateBookProgressUseCaseProvider)
+        .call(id, lastPage);
     result.fold((e) => throw e, (_) => _invalidateGallery());
   }
 

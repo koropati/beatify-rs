@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
@@ -8,6 +9,8 @@ import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_playlist_entity.dart';
 import 'local_playlist_detail_page.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/web_files/web_files.dart';
+import '../../domain/entities/album_entity.dart' show supportedAudioExtensions;
 
 class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
@@ -95,37 +98,38 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GestureDetector(
-                onTap: () async {
-                  final result = await FilePicker.platform.pickFiles(
-                    type: FileType.image,
-                  );
-                  if (result?.files.single.path != null) {
-                    setState(() => pickedPath = result!.files.single.path);
-                  }
-                },
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(8),
-                    image: pickedPath != null
-                        ? DecorationImage(
-                            image: FileImage(File(pickedPath!)),
-                            fit: BoxFit.cover,
+              if (!kIsWeb)
+                GestureDetector(
+                  onTap: () async {
+                    final result = await FilePicker.platform.pickFiles(
+                      type: FileType.image,
+                    );
+                    if (result?.files.single.path != null) {
+                      setState(() => pickedPath = result!.files.single.path);
+                    }
+                  },
+                  child: Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(8),
+                      image: pickedPath != null
+                          ? DecorationImage(
+                              image: FileImage(File(pickedPath!)),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
+                    ),
+                    child: pickedPath == null
+                        ? const Icon(
+                            Icons.add_photo_alternate,
+                            color: AppColors.textMuted,
+                            size: 32,
                           )
                         : null,
                   ),
-                  child: pickedPath == null
-                      ? const Icon(
-                          Icons.add_photo_alternate,
-                          color: AppColors.textMuted,
-                          size: 32,
-                        )
-                      : null,
                 ),
-              ),
               const SizedBox(height: 16),
               TextField(
                 controller: nameController,
@@ -182,6 +186,59 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
 
 // ── Songs Tab ────────────────────────────────────────────────────────────────
 
+/// Web: salin file/folder musik pilihan pengguna ke penyimpanan browser.
+Future<void> _importMusic(
+  BuildContext context,
+  WidgetRef ref, {
+  bool folder = false,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final added = await importWebFiles(
+      'music',
+      extensions: supportedAudioExtensions,
+      folder: folder,
+    );
+    if (added.isEmpty) return;
+    ref.invalidate(localSongsProvider);
+    messenger.showSnackBar(
+      SnackBar(content: Text('${added.length} lagu ditambahkan ke Library')),
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Gagal menambahkan musik: $e'),
+        backgroundColor: AppColors.danger,
+      ),
+    );
+  }
+}
+
+class _WebImportButtons extends ConsumerWidget {
+  const _WebImportButtons();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.end,
+      children: [
+        FilledButton.icon(
+          onPressed: () => _importMusic(context, ref),
+          icon: const Icon(Icons.audio_file_outlined),
+          label: const Text('Tambah lagu'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _importMusic(context, ref, folder: true),
+          icon: const Icon(Icons.create_new_folder_outlined),
+          label: const Text('Tambah folder'),
+        ),
+      ],
+    );
+  }
+}
+
 class _SongsTab extends ConsumerWidget {
   const _SongsTab();
 
@@ -192,27 +249,42 @@ class _SongsTab extends ConsumerWidget {
     return songsAsync.when(
       data: (songs) {
         if (songs.isEmpty) {
-          return const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.library_music, size: 72, color: AppColors.surface),
-                SizedBox(height: 16),
-                Text(
-                  'Belum ada lagu lokal',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.library_music_outlined,
+                    size: 64,
+                    color: AppColors.textSubtle,
                   ),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Tambahkan file audio ke perangkat untuk melihatnya di sini.',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 14),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Belum ada lagu lokal',
+                    style: TextStyle(
+                      color: AppColors.text,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    kIsWeb
+                        ? 'Pilih file atau satu folder musik (.mp3, .opus) dari '
+                              'perangkatmu. Lagu disimpan di browser ini, jadi tetap '
+                              'ada saat Beatify dibuka lagi.'
+                        : 'Tambahkan file audio ke perangkat untuk melihatnya di sini.',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (kIsWeb) ...[
+                    const SizedBox(height: 20),
+                    const _WebImportButtons(),
+                  ],
+                ],
+              ),
             ),
           );
         }
@@ -223,12 +295,19 @@ class _SongsTab extends ConsumerWidget {
             if (index == 0) {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  '${songs.length} lagu',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 13,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${songs.length} lagu',
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (kIsWeb) const Flexible(child: _WebImportButtons()),
+                  ],
                 ),
               );
             }
@@ -339,7 +418,7 @@ class _LocalSongTile extends ConsumerWidget {
   Widget _buildSongCover(String? path) {
     if (path != null) {
       final file = File(path);
-      if (file.existsSync()) {
+      if (!kIsWeb && file.existsSync()) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: Image.file(file, width: 52, height: 52, fit: BoxFit.cover),
@@ -477,6 +556,27 @@ class _LocalSongOptionsSheet extends ConsumerWidget {
                 );
               },
             ),
+            if (isOpfsPath(song.uri))
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: AppColors.danger,
+                ),
+                title: const Text(
+                  'Hapus dari Library',
+                  style: TextStyle(color: AppColors.danger),
+                ),
+                subtitle: const Text(
+                  'Menghapus salinan lagu di browser ini',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                ),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final (dir, name) = splitOpfsPath(song.uri);
+                  await deleteWebFile(dir, name);
+                  ref.invalidate(localSongsProvider);
+                },
+              ),
           ],
         ),
       ),
@@ -630,28 +730,29 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GestureDetector(
-              onTap: _pickCover,
-              child: Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceHigh,
-                  borderRadius: BorderRadius.circular(8),
-                  image: _coverImage(existingCover),
+            if (!kIsWeb)
+              GestureDetector(
+                onTap: _pickCover,
+                child: Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(8),
+                    image: _coverImage(existingCover),
+                  ),
+                  child:
+                      (_pickedCoverPath == null &&
+                          (existingCover == null ||
+                              (kIsWeb || !File(existingCover).existsSync())))
+                      ? const Icon(
+                          Icons.add_photo_alternate,
+                          color: AppColors.textMuted,
+                          size: 32,
+                        )
+                      : null,
                 ),
-                child:
-                    (_pickedCoverPath == null &&
-                        (existingCover == null ||
-                            !File(existingCover).existsSync()))
-                    ? const Icon(
-                        Icons.add_photo_alternate,
-                        color: AppColors.textMuted,
-                        size: 32,
-                      )
-                    : null,
               ),
-            ),
             const SizedBox(height: 16),
             _editField(_titleController, 'Judul'),
             const SizedBox(height: 12),
@@ -697,7 +798,7 @@ class _EditLocalSongDialogState extends ConsumerState<_EditLocalSongDialog> {
         fit: BoxFit.cover,
       );
     }
-    if (existingCover != null && File(existingCover).existsSync()) {
+    if (!kIsWeb && existingCover != null && File(existingCover).existsSync()) {
       return DecorationImage(
         image: FileImage(File(existingCover)),
         fit: BoxFit.cover,
@@ -905,7 +1006,7 @@ class _AddToPlaylistSheet extends ConsumerWidget {
   Widget _buildPlaylistThumb(String? path) {
     if (path != null) {
       final file = File(path);
-      if (file.existsSync()) {
+      if (!kIsWeb && file.existsSync()) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: Image.file(file, width: 40, height: 40, fit: BoxFit.cover),
@@ -1041,7 +1142,7 @@ class _PlaylistTile extends ConsumerWidget {
   Widget _buildCover(String? path) {
     if (path != null) {
       final file = File(path);
-      if (file.existsSync()) {
+      if (!kIsWeb && file.existsSync()) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: Image.file(file, width: 52, height: 52, fit: BoxFit.cover),
