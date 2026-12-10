@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
 import '../../../../core/web_files/web_files.dart';
 import '../../domain/entities/album_entity.dart';
+import '../../domain/entities/artist_entity.dart';
 import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/playlist_entity.dart';
 import '../models/album_model.dart';
+import '../models/artist_model.dart';
 import '../models/home_feed_model.dart';
 import '../models/playlist_model.dart';
 import '../models/song_model.dart';
@@ -22,6 +24,12 @@ abstract class MusicRemoteDataSource {
     String query = '',
   });
   Future<List<SongModel>> getAlbumSongs(String name);
+  Future<List<ArtistEntity>> getArtistsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  });
+  Future<List<SongModel>> getArtistSongs(String name);
   Future<void> recordPlay(String songId);
   Future<List<PlaylistEntity>> getPlaylists();
   Future<PlaylistEntity> createPlaylist(String name);
@@ -162,6 +170,25 @@ class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
   @override
   Future<List<SongModel>> getAlbumSongs(String name) async {
     final r = await dio.get('/albums/songs', queryParameters: {'name': name});
+    return [for (final j in r.data as List) SongModel.fromJson(j)];
+  }
+
+  @override
+  Future<List<ArtistEntity>> getArtistsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  }) async {
+    final r = await dio.get(
+      '/artists',
+      queryParameters: _page(skip, limit, query),
+    );
+    return [for (final j in r.data as List) artistFromJson(j)];
+  }
+
+  @override
+  Future<List<SongModel>> getArtistSongs(String name) async {
+    final r = await dio.get('/artists/songs', queryParameters: {'name': name});
     return [for (final j in r.data as List) SongModel.fromJson(j)];
   }
 

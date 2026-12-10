@@ -1975,6 +1975,54 @@ async fn search_and_albums_paginated(db: PgPool) {
         t.get("/api/albums/songs", None).await.status,
         StatusCode::BAD_REQUEST
     );
+
+    // Artis: tanpa riwayat putar → jumlah lagu terbanyak, lalu nama.
+    let names = |v: Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let artists = get("/api/artists".into()).await;
+    assert_eq!(names(artists.clone()), ["Nusa", "Lain", "Rajawali", "Solo"]);
+    assert_eq!(artists[0]["song_count"], 2);
+    assert!(
+        artists[0]["cover_image_url"]
+            .as_str()
+            .unwrap()
+            .contains("/api/image/cover_")
+    );
+    assert_eq!(artists[1]["cover_image_url"], Value::Null);
+    assert_eq!(
+        titles(get("/api/artists/songs?name=%20Nusa".into()).await),
+        ["Ombak", "Senja 100%"]
+    );
+    // Lagu yang sering diputar menaikkan artis & lagunya ke atas.
+    let ids: Vec<i64> = get("/api/songs".into())
+        .await
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_i64().unwrap())
+        .collect();
+    for id in [ids[2], ids[2], ids[1]] {
+        t.call("POST", &format!("/api/songs/{id}/play"), Some(&a), None)
+            .await;
+    }
+    assert_eq!(
+        names(get("/api/artists".into()).await),
+        ["Rajawali", "Nusa", "Lain", "Solo"]
+    );
+    assert_eq!(
+        titles(get("/api/artists/songs?name=Nusa".into()).await),
+        ["Senja 100%", "Ombak"]
+    );
+    assert_eq!(names(get("/api/artists?q=RAJA".into()).await), ["Rajawali"]);
+    assert_eq!(
+        names(get("/api/artists?skip=1&limit=1".into()).await),
+        ["Nusa"]
+    );
 }
 
 #[sqlx::test]

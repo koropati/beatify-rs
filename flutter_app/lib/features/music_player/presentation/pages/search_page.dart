@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../providers/music_providers.dart';
 import '../widgets/album_card.dart';
+import 'artist_page.dart' show CardRow;
 import '../widgets/paged_sliver.dart';
 import '../widgets/song_tile.dart';
 
@@ -93,7 +94,10 @@ class _Results extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final albums = ref.watch(albumsPageProvider(query));
     final songs = ref.watch(songsPageProvider(query));
+    final artists = ref.watch(artistsPageProvider(query));
     final nothing =
+        !artists.hasMore &&
+        artists.items.isEmpty &&
         !albums.hasMore &&
         !songs.hasMore &&
         albums.items.isEmpty &&
@@ -111,6 +115,16 @@ class _Results extends ConsumerWidget {
     );
     return CustomScrollView(
       slivers: [
+        if (artists.items.isNotEmpty) ...[
+          header('Artis'),
+          SliverToBoxAdapter(
+            child: CardRow(
+              pad: pad - 10,
+              cardWidth: 160,
+              children: [for (final a in artists.items) ArtistCard(artist: a)],
+            ),
+          ),
+        ],
         if (albums.items.isNotEmpty) ...[
           header('Album'),
           SliverToBoxAdapter(

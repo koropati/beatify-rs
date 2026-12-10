@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/music_providers.dart';
@@ -10,6 +9,8 @@ import '../widgets/song_tile.dart';
 import 'albums_page.dart';
 import 'search_page.dart';
 import '../widgets/album_card.dart';
+import '../widgets/media_card.dart';
+import 'artist_page.dart' show CardRow;
 import '../widgets/paged_sliver.dart';
 import 'library_page.dart';
 import 'playlists_page.dart';
@@ -358,6 +359,7 @@ class _HomeContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final songs = ref.watch(songsPageProvider(''));
     final albums = ref.watch(albumsPageProvider(''));
+    final artists = ref.watch(artistsPageProvider(''));
     final user = ref.watch(authStateProvider).value;
     final isAdmin = user?.role == 'admin';
     final canUpload = isAdmin || user?.isVerified == true;
@@ -449,6 +451,18 @@ class _HomeContent extends ConsumerWidget {
                   ],
                 ],
               ),
+          if (artists.items.isNotEmpty) ...[
+            _SectionHeader(title: 'Artis populer', pad: pad),
+            SliverToBoxAdapter(
+              child: CardRow(
+                pad: pad - 10,
+                children: [
+                  for (final artist in artists.items.take(12))
+                    ArtistCard(artist: artist),
+                ],
+              ),
+            ),
+          ],
           if (albums.items.isNotEmpty) ...[
             _SectionHeader(
               title: 'Album',
@@ -746,7 +760,7 @@ class _StatsCard extends StatelessWidget {
   }
 }
 
-/// Deretan lagu horizontal (bisa digeser dengan sentuh maupun mouse).
+/// Deretan kartu lagu: klik → album lagu itu (lagunya disorot), hover → putar.
 class _SongCarousel extends ConsumerWidget {
   const _SongCarousel({required this.songs, required this.pad});
   final List<SongEntity> songs;
@@ -755,66 +769,24 @@ class _SongCarousel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentId = ref.watch(currentSongProvider)?.id;
-    return SizedBox(
-      height: 214,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(
-          context,
-        ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: pad),
-          itemCount: songs.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 12),
-          itemBuilder: (context, i) {
-            final song = songs[i];
-            final playing = song.id == currentId;
-            return SizedBox(
-              width: 150,
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  hoverColor: AppColors.surfaceHigh,
-                  onTap: () => ref
-                      .read(audioPlayerControllerProvider)
-                      .playQueue(songs, i),
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SongCover(
-                          url: song.coverImageUrl,
-                          size: 138,
-                          radius: 10,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: playing ? AppColors.accent : AppColors.text,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          song.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
+    return CardRow(
+      pad: pad - 10,
+      children: [
+        for (final (i, song) in songs.indexed)
+          MediaCard(
+            cover: SongCover(
+              url: song.coverImageUrl,
+              path: song.coverImagePath,
+              radius: 8,
+            ),
+            title: song.title,
+            subtitle: song.artist,
+            active: song.id == currentId,
+            onOpen: () => openSongAlbum(context, song),
+            onPlay: () =>
+                ref.read(audioPlayerControllerProvider).playQueue(songs, i),
+          ),
+      ],
     );
   }
 }

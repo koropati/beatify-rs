@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../../../core/web_files/web_files.dart';
 import '../../domain/entities/album_entity.dart';
+import '../../domain/entities/artist_entity.dart';
 import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_song_override_entity.dart';
@@ -179,6 +180,30 @@ final albumSongsProvider = FutureProvider.autoDispose
       return result.fold((e) => throw e, (songs) => songs);
     });
 
+/// Artis ber-halaman, terpopuler dulu; [query] kosong = semua artis.
+final artistsPageProvider = StateNotifierProvider.autoDispose
+    .family<PagedNotifier<ArtistEntity>, Paged<ArtistEntity>, String>((
+      ref,
+      query,
+    ) {
+      if (query.isEmpty) ref.keepAlive();
+      final repo = ref.read(musicRepositoryProvider);
+      return PagedNotifier(
+        (skip, limit) =>
+            repo.getArtistsPage(skip: skip, limit: limit, query: query),
+        pageSize: 24,
+      );
+    });
+
+/// Semua lagu seorang artis, terpopuler dulu.
+final artistSongsProvider = FutureProvider.autoDispose
+    .family<List<SongEntity>, String>((ref, name) async {
+      final result = await ref
+          .read(musicRepositoryProvider)
+          .getArtistSongs(name);
+      return result.fold((e) => throw e, (songs) => songs);
+    });
+
 /// Muat ulang daftar lagu & album setelah upload/edit/hapus.
 /// Dipanggil dengan `refreshCatalog(ref.invalidate)`.
 void refreshCatalog(void Function(ProviderOrFamily) invalidate) {
@@ -187,6 +212,8 @@ void refreshCatalog(void Function(ProviderOrFamily) invalidate) {
     songsPageProvider,
     albumsPageProvider,
     albumSongsProvider,
+    artistsPageProvider,
+    artistSongsProvider,
   ]) {
     invalidate(p);
   }

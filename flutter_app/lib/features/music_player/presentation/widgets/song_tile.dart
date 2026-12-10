@@ -23,12 +23,16 @@ class SongTile extends ConsumerWidget {
     required this.queue,
     this.index,
     this.playlist,
+    this.highlighted = false,
   });
 
   final SongEntity song;
   final List<SongEntity> queue;
   final int? index;
   final PlaylistEntity? playlist;
+
+  /// Disorot (mis. lagu yang dipilih dari Home saat membuka albumnya).
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -89,6 +93,8 @@ class SongTile extends ConsumerWidget {
       child: Material(
         color: isCurrent
             ? AppColors.accent.withValues(alpha: 0.08)
+            : highlighted
+            ? AppColors.surfaceHigh
             : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(

@@ -223,6 +223,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/songs", get(songs::list))
         .route("/api/albums", get(songs::albums))
         .route("/api/albums/songs", get(songs::album_songs))
+        .route("/api/artists", get(songs::artists))
+        .route("/api/artists/songs", get(songs::artist_songs))
         .route("/api/songs/stream/{id}", get(songs::stream))
         .route("/api/songs/upload", post(songs::upload))
         .route("/api/songs/{id}/play", post(recommend::record_play))

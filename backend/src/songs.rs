@@ -188,6 +188,77 @@ pub async fn album_songs(
     Ok(s.songs_out(songs))
 }
 
+// ---------- Artis ----------
+
+/// Jumlah putar per lagu (semua user), untuk mengurutkan popularitas.
+macro_rules! play_counts {
+    () => {
+        "LEFT JOIN (SELECT song_id, COUNT(*) AS n FROM plays GROUP BY song_id) pc
+         ON pc.song_id = songs.id"
+    };
+}
+
+#[derive(FromRow)]
+struct ArtistRow {
+    name: String,
+    song_count: i64,
+    cover: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ArtistOut {
+    name: String,
+    song_count: i64,
+    cover_image_url: Option<String>,
+}
+
+/// Artis = lagu dengan nama artis sama (di-trim), terpopuler (paling sering
+/// diputar) dulu. Cover = cover lagu pertamanya. `q` mencari di nama artis.
+pub async fn artists(
+    State(s): State<AppState>,
+    Query(p): Query<Page>,
+) -> ApiResult<Json<Vec<ArtistOut>>> {
+    let rows: Vec<ArtistRow> = sqlx::query_as(concat!(
+        "SELECT trim(artist) AS name, COUNT(*) AS song_count,
+                (array_agg(cover_image_path ORDER BY songs.id) FILTER (WHERE cover_image_path IS NOT NULL))[1] AS cover
+         FROM songs ",
+        play_counts!(),
+        " WHERE trim(artist) <> '' AND ($1::text IS NULL OR strpos(lower(artist), $1) > 0)
+         GROUP BY trim(artist)
+         ORDER BY COALESCE(SUM(pc.n), 0) DESC, COUNT(*) DESC, trim(artist) LIMIT $2 OFFSET $3"
+    ))
+    .bind(p.q())
+    .bind(p.limit())
+    .bind(p.skip())
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| ArtistOut {
+                cover_image_url: r.cover.as_deref().map(|c| s.media_url(c)),
+                name: r.name,
+                song_count: r.song_count,
+            })
+            .collect(),
+    ))
+}
+
+/// Semua lagu seorang artis, terpopuler dulu.
+pub async fn artist_songs(
+    State(s): State<AppState>,
+    Query(a): Query<AlbumName>,
+) -> ApiResult<Json<Vec<SongOut>>> {
+    let songs = sqlx::query_as(concat!(
+        "SELECT songs.* FROM songs ",
+        play_counts!(),
+        " WHERE trim(artist) = trim($1) ORDER BY COALESCE(pc.n, 0) DESC, songs.id"
+    ))
+    .bind(a.name)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(s.songs_out(songs))
+}
+
 pub async fn stream(
     State(s): State<AppState>,
     Path(id): Path<i64>,
