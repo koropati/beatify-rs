@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -9,8 +10,20 @@ import '../../../../core/web_files/web_files.dart';
 /// (per file path) and renders are serialised, so each book is rendered once and
 /// the heavy PDF backend is never hit in parallel.
 
-/// Buka PDF dari file perangkat, atau dari penyimpanan browser (`opfs:`) di web.
+/// Buka PDF dari file perangkat, penyimpanan browser (`opfs:`) di web, atau
+/// URL buku publik di server.
 Future<PdfDocument> openBookPdf(String path) {
+  if (path.startsWith('http')) {
+    // ponytail: buku publik diunduh utuh tiap dibuka (cover juga); cache ke disk bila PDF besar terasa lambat.
+    return PdfDocument.openData(
+      Dio()
+          .get<List<int>>(
+            path,
+            options: Options(responseType: ResponseType.bytes),
+          )
+          .then((r) => Uint8List.fromList(r.data!)),
+    );
+  }
   if (!isOpfsPath(path)) return PdfDocument.openFile(path);
   final (dir, name) = splitOpfsPath(path);
   return PdfDocument.openData(readWebFile(dir, name));

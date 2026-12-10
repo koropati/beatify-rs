@@ -4,17 +4,20 @@ import 'package:flutter_app/features/reading_book/data/models/book_file_model.da
 import 'package:flutter_app/features/reading_book/data/models/book_model.dart';
 import 'package:flutter_app/features/reading_book/data/repositories/reading_book_repository_impl.dart';
 import 'package:flutter_app/features/reading_book/domain/entities/book_file_entity.dart';
+import 'package:flutter_app/features/reading_book/domain/entities/public_book_entity.dart';
 import '../../../../mocks.mocks.dart';
 
 void main() {
   late MockBookFileDataSource fileSource;
   late MockBookLibraryDataSource librarySource;
+  late MockBookRemoteDataSource remoteSource;
   late ReadingBookRepositoryImpl repo;
 
   setUp(() {
     fileSource = MockBookFileDataSource();
     librarySource = MockBookLibraryDataSource();
-    repo = ReadingBookRepositoryImpl(fileSource, librarySource);
+    remoteSource = MockBookRemoteDataSource();
+    repo = ReadingBookRepositoryImpl(fileSource, librarySource, remoteSource);
   });
 
   BookModel book({String title = 'A', String path = '/a.pdf'}) => BookModel(
@@ -178,6 +181,74 @@ void main() {
       when(librarySource.setLastPage(any, any)).thenThrow(Exception('x'));
       final result = await repo.updateProgress(1, 10);
       expect(result.isLeft(), true);
+    });
+  });
+
+  const shared = PublicBookEntity(
+    id: 9,
+    title: 'A',
+    fileUrl: 'https://api/books/file/9',
+    ownerId: 1,
+    ownerUsername: 'admin',
+  );
+
+  group('getPublicBooks', () {
+    test('returns Right(list) on success', () async {
+      when(remoteSource.getPublicBooks()).thenAnswer((_) async => [shared]);
+      final result = await repo.getPublicBooks();
+      result.fold((_) => fail('expected Right'), (l) => expect(l, [shared]));
+    });
+
+    test('returns Left on error', () async {
+      when(remoteSource.getPublicBooks()).thenThrow(Exception('net'));
+      expect((await repo.getPublicBooks()).isLeft(), true);
+    });
+  });
+
+  group('publish', () {
+    test('uploads the file then stores the public id', () async {
+      when(
+        remoteSource.upload(
+          title: anyNamed('title'),
+          filePath: anyNamed('filePath'),
+        ),
+      ).thenAnswer((_) async => shared);
+      when(librarySource.setPublicId(any, any)).thenAnswer((_) async {});
+
+      final result = await repo.publish(book());
+
+      expect(result.isRight(), true);
+      verify(remoteSource.upload(title: 'A', filePath: '/a.pdf')).called(1);
+      verify(librarySource.setPublicId(1, 9)).called(1);
+    });
+
+    test('returns Left and keeps book private when upload fails', () async {
+      when(
+        remoteSource.upload(
+          title: anyNamed('title'),
+          filePath: anyNamed('filePath'),
+        ),
+      ).thenThrow(Exception('403'));
+
+      expect((await repo.publish(book())).isLeft(), true);
+      verifyNever(librarySource.setPublicId(any, any));
+    });
+  });
+
+  group('unpublish', () {
+    test('deletes on server then clears the local mark', () async {
+      when(remoteSource.delete(any)).thenAnswer((_) async {});
+      when(librarySource.clearPublicId(any)).thenAnswer((_) async {});
+
+      expect((await repo.unpublish(9)).isRight(), true);
+      verify(remoteSource.delete(9)).called(1);
+      verify(librarySource.clearPublicId(9)).called(1);
+    });
+
+    test('returns Left on error', () async {
+      when(remoteSource.delete(any)).thenThrow(Exception('403'));
+      expect((await repo.unpublish(9)).isLeft(), true);
+      verifyNever(librarySource.clearPublicId(any));
     });
   });
 }

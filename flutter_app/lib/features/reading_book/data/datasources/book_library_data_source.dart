@@ -10,6 +10,10 @@ abstract class BookLibraryDataSource {
   Future<void> remove(int id);
   Future<void> setFavorite(int id, bool isFavorite);
   Future<void> setLastPage(int id, int lastPage);
+  Future<void> setPublicId(int id, int publicId);
+
+  /// Lepas tanda publik dari buku lokal yang menunjuk ke [publicId] (bila ada).
+  Future<void> clearPublicId(int publicId);
 }
 
 class BookLibraryDataSourceImpl implements BookLibraryDataSource {
@@ -78,6 +82,28 @@ class BookLibraryDataSourceImpl implements BookLibraryDataSource {
       {'last_page': lastPage},
       where: 'id = ?',
       whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<void> setPublicId(int id, int publicId) async {
+    final db = await _db;
+    await db.update(
+      'books',
+      {'public_id': publicId},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<void> clearPublicId(int publicId) async {
+    final db = await _db;
+    await db.update(
+      'books',
+      {'public_id': null},
+      where: 'public_id = ?',
+      whereArgs: [publicId],
     );
   }
 }

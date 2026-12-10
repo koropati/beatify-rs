@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/book_entity.dart';
 import '../../domain/entities/book_file_entity.dart';
+import '../../domain/entities/public_book_entity.dart';
 import '../../domain/repositories/reading_book_repository.dart';
 import '../../data/datasources/book_file_data_source.dart';
 import '../../data/datasources/book_library_data_source.dart';
+import '../../data/datasources/book_remote_data_source.dart';
 import '../../data/repositories/reading_book_repository_impl.dart';
 import '../../domain/usecases/scan_device_pdfs.dart';
 import '../../domain/usecases/get_book_gallery.dart';
@@ -11,6 +13,11 @@ import '../../domain/usecases/add_book_to_gallery.dart';
 import '../../domain/usecases/remove_book_from_gallery.dart';
 import '../../domain/usecases/toggle_book_favorite.dart';
 import '../../domain/usecases/update_book_progress.dart';
+import '../../domain/usecases/get_public_books.dart';
+import '../../domain/usecases/publish_book.dart';
+import '../../domain/usecases/unpublish_book.dart';
+import '../../../music_player/presentation/providers/music_providers.dart'
+    show dioProvider;
 
 final bookFileDataSourceProvider = Provider<BookFileDataSource>(
   (_) => BookFileDataSourceImpl(),
@@ -20,10 +27,15 @@ final bookLibraryDataSourceProvider = Provider<BookLibraryDataSource>(
   (_) => BookLibraryDataSourceImpl(),
 );
 
+final bookRemoteDataSourceProvider = Provider<BookRemoteDataSource>(
+  (ref) => BookRemoteDataSourceImpl(dio: ref.read(dioProvider)),
+);
+
 final readingBookRepositoryProvider = Provider<ReadingBookRepository>(
   (ref) => ReadingBookRepositoryImpl(
     ref.read(bookFileDataSourceProvider),
     ref.read(bookLibraryDataSourceProvider),
+    ref.read(bookRemoteDataSourceProvider),
   ),
 );
 
@@ -51,6 +63,18 @@ final updateBookProgressUseCaseProvider = Provider<UpdateBookProgress>(
   (ref) => UpdateBookProgress(ref.read(readingBookRepositoryProvider)),
 );
 
+final getPublicBooksUseCaseProvider = Provider<GetPublicBooks>(
+  (ref) => GetPublicBooks(ref.read(readingBookRepositoryProvider)),
+);
+
+final publishBookUseCaseProvider = Provider<PublishBook>(
+  (ref) => PublishBook(ref.read(readingBookRepositoryProvider)),
+);
+
+final unpublishBookUseCaseProvider = Provider<UnpublishBook>(
+  (ref) => UnpublishBook(ref.read(readingBookRepositoryProvider)),
+);
+
 /// Books in the user's gallery, readable offline.
 final bookGalleryProvider = FutureProvider<List<BookEntity>>((ref) async {
   final result = await ref.read(getBookGalleryUseCaseProvider).call();
@@ -69,6 +93,12 @@ final deviceBookFilesProvider = FutureProvider<List<BookFileEntity>>((
 ) async {
   final result = await ref.read(scanDevicePdfsUseCaseProvider).call();
   return result.fold((e) => throw e, (files) => files);
+});
+
+/// Books shared by everyone on the server.
+final publicBooksProvider = FutureProvider<List<PublicBookEntity>>((ref) async {
+  final result = await ref.read(getPublicBooksUseCaseProvider).call();
+  return result.fold((e) => throw e, (books) => books);
 });
 
 /// Free-text query used to filter the book and file lists.
@@ -124,6 +154,18 @@ final filteredDeviceBookFilesProvider = FutureProvider<List<BookFileEntity>>((
   );
 });
 
+/// Public books filtered by [bookSearchQueryProvider] (title or uploader).
+final filteredPublicBooksProvider = FutureProvider<List<PublicBookEntity>>((
+  ref,
+) async {
+  final books = await ref.watch(publicBooksProvider.future);
+  return _filterByName(
+    books,
+    ref.watch(bookSearchQueryProvider),
+    (b) => '${b.title} ${b.ownerUsername}',
+  );
+});
+
 /// Controller for gallery mutations; refreshes the gallery providers on success.
 class BookGalleryController {
   BookGalleryController(this._ref);
@@ -155,7 +197,22 @@ class BookGalleryController {
     result.fold((e) => throw e, (_) => _invalidateGallery());
   }
 
+  Future<void> publish(BookEntity book) async {
+    final result = await _ref.read(publishBookUseCaseProvider).call(book);
+    result.fold((e) => throw e, (_) => _invalidateShared());
+  }
+
+  Future<void> unpublish(int publicId) async {
+    final result = await _ref.read(unpublishBookUseCaseProvider).call(publicId);
+    result.fold((e) => throw e, (_) => _invalidateShared());
+  }
+
   void _invalidateGallery() => _ref.invalidate(bookGalleryProvider);
+
+  void _invalidateShared() {
+    _invalidateGallery();
+    _ref.invalidate(publicBooksProvider);
+  }
 }
 
 final bookGalleryControllerProvider = Provider<BookGalleryController>(

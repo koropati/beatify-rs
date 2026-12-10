@@ -6,7 +6,9 @@ import 'package:flutter_app/features/reading_book/data/datasources/book_file_dat
 import 'package:flutter_app/features/reading_book/data/datasources/book_library_data_source.dart';
 import 'package:flutter_app/features/reading_book/data/repositories/reading_book_repository_impl.dart';
 import 'package:flutter_app/features/reading_book/domain/entities/book_entity.dart';
+import 'package:flutter_app/features/reading_book/data/datasources/book_remote_data_source.dart';
 import 'package:flutter_app/features/reading_book/domain/entities/book_file_entity.dart';
+import 'package:flutter_app/features/reading_book/domain/entities/public_book_entity.dart';
 import 'package:flutter_app/features/reading_book/domain/repositories/reading_book_repository.dart';
 import 'package:flutter_app/features/reading_book/presentation/providers/reading_book_providers.dart';
 import '../../../../mocks.mocks.dart';
@@ -267,6 +269,10 @@ void main() {
         isA<BookLibraryDataSourceImpl>(),
       );
       expect(
+        container.read(bookRemoteDataSourceProvider),
+        isA<BookRemoteDataSourceImpl>(),
+      );
+      expect(
         container.read(readingBookRepositoryProvider),
         isA<ReadingBookRepositoryImpl>(),
       );
@@ -374,6 +380,88 @@ void main() {
       expect(
         () =>
             container.read(bookGalleryControllerProvider).updateProgress(2, 9),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
+
+  PublicBookEntity shared(int id, String title, String owner) =>
+      PublicBookEntity(
+        id: id,
+        title: title,
+        fileUrl: 'https://api/books/file/$id',
+        ownerId: 1,
+        ownerUsername: owner,
+      );
+
+  group('publicBooksProvider', () {
+    test('returns books on success', () async {
+      when(
+        repo.getPublicBooks(),
+      ).thenAnswer((_) async => Right([shared(1, 'A', 'x')]));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect((await container.read(publicBooksProvider.future)).length, 1);
+    });
+
+    test('throws when repository returns Left', () async {
+      when(
+        repo.getPublicBooks(),
+      ).thenAnswer((_) async => Left(Exception('net')));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect(
+        container.read(publicBooksProvider.future),
+        throwsA(isA<Exception>()),
+      );
+    });
+
+    test('filtered by title or uploader', () async {
+      when(repo.getPublicBooks()).thenAnswer(
+        (_) async =>
+            Right([shared(1, 'Rust', 'budi'), shared(2, 'Puisi', 'ani')]),
+      );
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      container.read(bookSearchQueryProvider.notifier).state = 'ANI';
+      final r = await container.read(filteredPublicBooksProvider.future);
+      expect(r.map((b) => b.id), [2]);
+    });
+  });
+
+  group('BookGalleryController sharing', () {
+    test('publish delegates', () async {
+      when(repo.publish(any)).thenAnswer((_) async => const Right(unit));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      await container.read(bookGalleryControllerProvider).publish(book());
+      verify(repo.publish(any)).called(1);
+    });
+
+    test('publish throws on Left', () async {
+      when(repo.publish(any)).thenAnswer((_) async => Left(Exception('x')));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect(
+        () => container.read(bookGalleryControllerProvider).publish(book()),
+        throwsA(isA<Exception>()),
+      );
+    });
+
+    test('unpublish delegates', () async {
+      when(repo.unpublish(any)).thenAnswer((_) async => const Right(unit));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      await container.read(bookGalleryControllerProvider).unpublish(4);
+      verify(repo.unpublish(4)).called(1);
+    });
+
+    test('unpublish throws on Left', () async {
+      when(repo.unpublish(any)).thenAnswer((_) async => Left(Exception('x')));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect(
+        () => container.read(bookGalleryControllerProvider).unpublish(4),
         throwsA(isA<Exception>()),
       );
     });

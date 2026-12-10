@@ -1,6 +1,7 @@
 //! Beatify API: port Rust dari backend FastAPI (kontrak JSON sama, dipakai flutter_app apa adanya).
 
 pub mod auth;
+mod books;
 mod captcha;
 mod media;
 mod recommend;
@@ -18,7 +19,7 @@ use axum::{
     },
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use serde::Serialize;
 use serde_json::json;
@@ -234,6 +235,10 @@ pub fn app(state: AppState) -> Router {
             "/api/playlists/{playlist_id}/songs/{song_id}",
             post(songs::add_to_playlist),
         )
+        .route("/api/books", get(books::list))
+        .route("/api/books/upload", post(books::upload))
+        .route("/api/books/file/{id}", get(books::file))
+        .route("/api/books/{id}", delete(books::delete))
         .route("/api/admin/songs", get(songs::admin_list))
         .route(
             "/api/admin/songs/{id}",

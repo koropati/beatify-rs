@@ -78,13 +78,13 @@ pub struct Page {
 }
 
 impl Page {
-    fn limit(&self) -> i64 {
+    pub(crate) fn limit(&self) -> i64 {
         self.limit.unwrap_or(100).clamp(1, 200)
     }
-    fn skip(&self) -> i64 {
+    pub(crate) fn skip(&self) -> i64 {
         self.skip.unwrap_or(0).max(0)
     }
-    fn q(&self) -> Option<String> {
+    pub(crate) fn q(&self) -> Option<String> {
         self.q
             .as_deref()
             .map(str::trim)

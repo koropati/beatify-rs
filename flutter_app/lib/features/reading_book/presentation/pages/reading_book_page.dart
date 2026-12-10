@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/book_entity.dart';
 import '../../domain/entities/book_file_entity.dart';
+import '../../domain/entities/public_book_entity.dart';
 import '../providers/reading_book_providers.dart';
 import '../widgets/book_cover.dart';
 import 'book_reader_page.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/web_files/web_files.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 
 /// Web: salin PDF pilihan pengguna ke penyimpanan browser lalu masukkan ke galeri.
 Future<void> _importPdfs(BuildContext context, WidgetRef ref) async {
@@ -56,7 +58,7 @@ class ReadingBookPage extends ConsumerStatefulWidget {
 class _ReadingBookPageState extends ConsumerState<ReadingBookPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(
-    length: 3,
+    length: 4,
     vsync: this,
   );
 
@@ -123,6 +125,7 @@ class _ReadingBookPageState extends ConsumerState<ReadingBookPage>
             Tab(text: 'Galeri Buku'),
             Tab(text: 'Favorit'),
             Tab(text: 'Galeri File'),
+            Tab(text: 'Publik'),
           ],
         ),
       ),
@@ -136,6 +139,7 @@ class _ReadingBookPageState extends ConsumerState<ReadingBookPage>
                 _GalleryTab(),
                 _FavoritesTab(),
                 _FileGalleryTab(),
+                _PublicTab(),
               ],
             ),
           ),
@@ -204,7 +208,7 @@ Future<void> _openBook(
   final lastPage = await Navigator.of(
     context,
   ).push<int>(MaterialPageRoute(builder: (_) => BookReaderPage(book: book)));
-  if (lastPage != null && lastPage != book.lastPage) {
+  if (book.id > 0 && lastPage != null && lastPage != book.lastPage) {
     await ref
         .read(bookGalleryControllerProvider)
         .updateProgress(book.id, lastPage);
@@ -344,6 +348,35 @@ void _showBookActions(BuildContext context, WidgetRef ref, BookEntity book) {
               Navigator.of(sheetContext).pop();
             },
           ),
+          if (!book.isRemote)
+            ListTile(
+              leading: Icon(
+                book.isPublic ? Icons.public_off : Icons.public,
+                color: AppColors.accent,
+              ),
+              title: Text(
+                book.isPublic ? 'Berhenti bagikan' : 'Bagikan ke publik',
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Text(
+                book.isPublic
+                    ? 'Buku dihapus dari tab Publik'
+                    : 'Semua pengguna bisa membaca buku ini',
+                style: const TextStyle(color: AppColors.textMuted),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _run(
+                  context,
+                  book.isPublic
+                      ? controller.unpublish(book.publicId!)
+                      : controller.publish(book),
+                  book.isPublic
+                      ? 'Buku tidak lagi dibagikan'
+                      : 'Buku dibagikan ke publik',
+                );
+              },
+            ),
           ListTile(
             leading: const Icon(
               Icons.delete_outline,
@@ -528,10 +561,14 @@ class _BookTile extends ConsumerWidget {
           ),
         ),
         subtitle: Text(
-          book.lastPage > 0 ? 'Halaman ${book.lastPage + 1}' : 'Belum dibaca',
+          [
+            book.lastPage > 0 ? 'Halaman ${book.lastPage + 1}' : 'Belum dibaca',
+            if (book.isPublic) 'Publik',
+          ].join(' · '),
           style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
         ),
         onTap: () => _openBook(context, ref, book),
+        onLongPress: () => _showBookActions(context, ref, book),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -610,6 +647,156 @@ class _FileTile extends ConsumerWidget {
                   }
                 },
               ),
+      ),
+    );
+  }
+}
+
+/// Jalankan aksi lalu tampilkan hasilnya (sukses/gagal) di snackbar.
+Future<void> _run(BuildContext context, Future<void> action, String ok) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await action;
+    messenger.showSnackBar(SnackBar(content: Text(ok)));
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text('Gagal: $e'), backgroundColor: AppColors.danger),
+    );
+  }
+}
+
+class _PublicTab extends ConsumerWidget {
+  const _PublicTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final booksAsync = ref.watch(filteredPublicBooksProvider);
+    final searching = ref.watch(bookSearchQueryProvider).trim().isNotEmpty;
+    final galleryPaths = {
+      for (final b in (ref.watch(bookGalleryProvider).value ?? <BookEntity>[]))
+        b.filePath,
+    };
+    return booksAsync.when(
+      data: (books) {
+        if (books.isEmpty) {
+          return _EmptyState(
+            icon: searching ? Icons.search_off : Icons.public,
+            message: searching
+                ? 'Tidak ada buku cocok'
+                : 'Belum ada buku publik',
+            hint: searching
+                ? 'Coba kata kunci lain'
+                : 'Tekan lama buku di Galeri Buku lalu pilih "Bagikan ke publik"',
+            onRefresh: () => ref.invalidate(publicBooksProvider),
+          );
+        }
+        return RefreshIndicator(
+          color: AppColors.accent,
+          onRefresh: () async => ref.invalidate(publicBooksProvider),
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: books.length,
+            itemBuilder: (_, i) => _PublicBookTile(
+              book: books[i],
+              inGallery: galleryPaths.contains(books[i].fileUrl),
+            ),
+          ),
+        );
+      },
+      loading: () => const _Loading(),
+      error: (e, _) =>
+          _ErrorState(onRetry: () => ref.invalidate(publicBooksProvider)),
+    );
+  }
+}
+
+class _PublicBookTile extends ConsumerWidget {
+  const _PublicBookTile({required this.book, required this.inGallery});
+  final PublicBookEntity book;
+  final bool inGallery;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authStateProvider).value;
+    final canDelete =
+        user != null && (user.id == book.ownerId || user.role == 'admin');
+    final controller = ref.read(bookGalleryControllerProvider);
+    return Card(
+      color: const Color(0xFF1A1A2E),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        leading: SizedBox(
+          width: 44,
+          height: 56,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: BookCover(filePath: book.fileUrl),
+          ),
+        ),
+        title: Text(
+          book.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          'oleh ${book.ownerUsername}',
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+        ),
+        // id 0: dibaca langsung tanpa menyimpan progres (bukan baris galeri).
+        onTap: () => _openBook(
+          context,
+          ref,
+          BookEntity(
+            id: 0,
+            filePath: book.fileUrl,
+            title: book.title,
+            addedAt: DateTime.now(),
+          ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            inGallery
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.check_circle, color: AppColors.accent),
+                  )
+                : IconButton(
+                    icon: const Icon(
+                      Icons.add_circle_outline,
+                      color: AppColors.accent,
+                    ),
+                    tooltip: 'Tambah ke Galeri Buku',
+                    onPressed: () => _run(
+                      context,
+                      controller.addToGallery(
+                        BookFileEntity(
+                          path: book.fileUrl,
+                          name: book.title,
+                          sizeBytes: 0,
+                        ),
+                      ),
+                      'Ditambahkan ke Galeri Buku',
+                    ),
+                  ),
+            if (canDelete)
+              IconButton(
+                icon: const Icon(Icons.public_off, color: AppColors.textMuted),
+                tooltip: 'Berhenti bagikan',
+                onPressed: () => _run(
+                  context,
+                  controller.unpublish(book.id),
+                  'Buku tidak lagi dibagikan',
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

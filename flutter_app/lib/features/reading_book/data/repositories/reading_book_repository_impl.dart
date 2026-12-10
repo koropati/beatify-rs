@@ -1,15 +1,22 @@
 import 'package:dartz/dartz.dart';
 import '../../domain/entities/book_entity.dart';
 import '../../domain/entities/book_file_entity.dart';
+import '../../domain/entities/public_book_entity.dart';
 import '../../domain/repositories/reading_book_repository.dart';
 import '../datasources/book_file_data_source.dart';
 import '../datasources/book_library_data_source.dart';
+import '../datasources/book_remote_data_source.dart';
 
 class ReadingBookRepositoryImpl implements ReadingBookRepository {
   final BookFileDataSource _fileSource;
   final BookLibraryDataSource _librarySource;
+  final BookRemoteDataSource _remoteSource;
 
-  ReadingBookRepositoryImpl(this._fileSource, this._librarySource);
+  ReadingBookRepositoryImpl(
+    this._fileSource,
+    this._librarySource,
+    this._remoteSource,
+  );
 
   @override
   Future<Either<Exception, List<BookFileEntity>>> scanDevicePdfs() async {
@@ -71,6 +78,40 @@ class ReadingBookRepositoryImpl implements ReadingBookRepository {
   Future<Either<Exception, Unit>> updateProgress(int id, int lastPage) async {
     try {
       await _librarySource.setLastPage(id, lastPage);
+      return const Right(unit);
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, List<PublicBookEntity>>> getPublicBooks() async {
+    try {
+      return Right(await _remoteSource.getPublicBooks());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, Unit>> publish(BookEntity book) async {
+    try {
+      final shared = await _remoteSource.upload(
+        title: book.title,
+        filePath: book.filePath,
+      );
+      await _librarySource.setPublicId(book.id, shared.id);
+      return const Right(unit);
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, Unit>> unpublish(int publicId) async {
+    try {
+      await _remoteSource.delete(publicId);
+      await _librarySource.clearPublicId(publicId);
       return const Right(unit);
     } catch (e) {
       return Left(Exception(e.toString()));

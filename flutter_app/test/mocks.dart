@@ -11,6 +11,7 @@ import 'package:flutter_app/features/auth/data/repositories/auth_repository_impl
 import 'package:flutter_app/features/music_player/data/repositories/music_repository_impl.dart';
 import 'package:flutter_app/features/reading_book/data/datasources/book_file_data_source.dart';
 import 'package:flutter_app/features/reading_book/data/datasources/book_library_data_source.dart';
+import 'package:flutter_app/features/reading_book/data/datasources/book_remote_data_source.dart';
 import 'package:flutter_app/features/reading_book/data/repositories/reading_book_repository_impl.dart';
 
 @GenerateMocks([
@@ -25,6 +26,7 @@ import 'package:flutter_app/features/reading_book/data/repositories/reading_book
   MusicRepositoryImpl,
   BookFileDataSource,
   BookLibraryDataSource,
+  BookRemoteDataSource,
   ReadingBookRepositoryImpl,
   Dio,
 ])

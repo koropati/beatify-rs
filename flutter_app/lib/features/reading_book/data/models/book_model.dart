@@ -8,6 +8,7 @@ class BookModel extends BookEntity {
     super.isFavorite,
     super.lastPage,
     required super.addedAt,
+    super.publicId,
   });
 
   factory BookModel.fromMap(Map<String, dynamic> map) {
@@ -18,6 +19,7 @@ class BookModel extends BookEntity {
       isFavorite: (map['is_favorite'] as int) == 1,
       lastPage: map['last_page'] as int,
       addedAt: DateTime.fromMillisecondsSinceEpoch(map['added_at'] as int),
+      publicId: map['public_id'] as int?,
     );
   }
 
@@ -29,6 +31,7 @@ class BookModel extends BookEntity {
       'is_favorite': isFavorite ? 1 : 0,
       'last_page': lastPage,
       'added_at': addedAt.millisecondsSinceEpoch,
+      'public_id': publicId,
     };
   }
 }

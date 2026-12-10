@@ -64,6 +64,7 @@ void main() {
         'is_favorite': 1,
         'last_page': 3,
         'added_at': 2000,
+        'public_id': null,
       });
     });
 
@@ -86,6 +87,7 @@ void main() {
         'is_favorite': 1,
         'last_page': 4,
         'added_at': 3000,
+        'public_id': 21,
       };
 
       expect(BookModel.fromMap(map).toMap(), map);

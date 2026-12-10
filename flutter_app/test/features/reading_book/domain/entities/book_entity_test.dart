@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/features/reading_book/domain/entities/book_entity.dart';
 import 'package:flutter_app/features/reading_book/domain/entities/book_file_entity.dart';
+import 'package:flutter_app/features/reading_book/domain/entities/public_book_entity.dart';
 
 void main() {
   group('BookEntity', () {
@@ -60,5 +61,33 @@ void main() {
       expect(f.name, 'a.pdf');
       expect(f.sizeBytes, 10);
     });
+  });
+
+  test('isPublic follows publicId; isRemote detects server URLs', () {
+    final local = BookEntity(
+      id: 1,
+      filePath: '/a.pdf',
+      title: 'A',
+      addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    expect((local.isPublic, local.isRemote), (false, false));
+    final shared = local.copyWith(publicId: 3);
+    expect(shared.publicId, 3);
+    expect(shared.isPublic, true);
+    expect(local.copyWith(filePath: 'https://api/books/file/3').isRemote, true);
+  });
+
+  test('PublicBookEntity.fromJson maps API fields', () {
+    final b = PublicBookEntity.fromJson({
+      'id': 3,
+      'title': 'T',
+      'file_url': 'https://api/books/file/3',
+      'owner_id': 1,
+      'owner_username': 'admin',
+    });
+    expect(
+      (b.id, b.title, b.fileUrl, b.ownerId, b.ownerUsername),
+      (3, 'T', 'https://api/books/file/3', 1, 'admin'),
+    );
   });
 }

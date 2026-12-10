@@ -20,7 +20,7 @@ class LocalDatabase {
     return factory.openDatabase(
       join(dbPath, 'beatify.db'),
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, _) async {
           await _createPlaylistTables(db);
           await _createSongOverridesTable(db);
@@ -32,6 +32,8 @@ class LocalDatabase {
           }
           if (oldVersion < 3) {
             await _createBooksTable(db);
+          } else if (oldVersion < 4) {
+            await db.execute('ALTER TABLE books ADD COLUMN public_id INTEGER');
           }
         },
       ),
@@ -85,7 +87,8 @@ class LocalDatabase {
         title TEXT NOT NULL,
         is_favorite INTEGER NOT NULL DEFAULT 0,
         last_page INTEGER NOT NULL DEFAULT 0,
-        added_at INTEGER NOT NULL
+        added_at INTEGER NOT NULL,
+        public_id INTEGER
       )
     ''');
   }

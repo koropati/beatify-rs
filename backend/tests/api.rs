@@ -1946,3 +1946,156 @@ async fn registration_closed_by_default(db: PgPool) {
         StatusCode::FORBIDDEN
     );
 }
+
+// ---------- Buku publik ----------
+
+const PDF: &[u8] = b"%PDF-1.4\n%%EOF\n";
+
+impl T {
+    async fn upload_book(&self, token: &str, title: &str, data: &[u8]) -> Res {
+        self.multipart(
+            "/api/books/upload",
+            Some(token),
+            &[
+                Part::text("title", title),
+                Part::file("pdf_file", "b.pdf", "application/pdf", data),
+            ],
+        )
+        .await
+    }
+}
+
+#[sqlx::test]
+async fn books_share_list_read_and_search(db: PgPool) {
+    let t = setup(db).await;
+    let (a, u) = t.admin_and_user().await;
+    assert_eq!(t.get("/api/books", None).await.json(), json!([]));
+    assert_eq!(
+        t.multipart("/api/books/upload", None, &[]).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    // User belum terverifikasi tidak boleh membagikan.
+    assert_eq!(
+        t.upload_book(&u, "x", PDF).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    let r = t.upload_book(&a, "  Belajar Rust  ", PDF).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let j = r.json();
+    let id = j["id"].as_i64().unwrap();
+    assert_eq!(j["title"], "Belajar Rust");
+    assert_eq!(j["owner_username"], "admin");
+    assert_eq!(j["file_url"], format!("{BASE}/api/books/file/{id}"));
+    t.upload_book(&a, "Kumpulan Puisi", PDF).await;
+
+    // Daftar publik: tanpa login, terbaru dulu, bisa dicari & dipaginasi.
+    let all = t.get("/api/books", None).await.json();
+    assert_eq!(all[0]["title"], "Kumpulan Puisi");
+    assert_eq!(all.as_array().unwrap().len(), 2);
+    let found = t.get("/api/books?q=rust", None).await.json();
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    let page = t.get("/api/books?skip=1&limit=1", None).await.json();
+    assert_eq!(page[0]["title"], "Belajar Rust");
+
+    let r = t.get(&format!("/api/books/file/{id}"), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["content-type"], "application/pdf");
+    assert_eq!(r.body, PDF);
+    let r = t.get("/api/books/file/999", None).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "Book not found")
+    );
+    sqlx::query("UPDATE books SET file_path = 'gone.pdf'")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t.get(&format!("/api/books/file/{id}"), None).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "Book file not found on server")
+    );
+}
+
+#[sqlx::test]
+async fn book_upload_rejections(db: PgPool) {
+    let t = setup(db).await;
+    let a = t.admin().await;
+    let r = t.upload_book(&a, "   ", PDF).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "Title is required")
+    );
+    let r = t.upload_book(&a, "x", b"bukan pdf").await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Only PDF files are supported")
+    );
+    let r = t
+        .multipart("/api/books/upload", Some(&a), &[Part::text("title", "x")])
+        .await;
+    assert_eq!(r.detail(), "Field required: pdf_file");
+    std::fs::write(t.dir.path().join("media"), b"x").unwrap();
+    let r = t.upload_book(&a, "x", PDF).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Failed to store PDF file")
+    );
+}
+
+#[sqlx::test]
+async fn book_delete_by_owner_or_admin(db: PgPool) {
+    let t = setup(db).await;
+    let (a, u) = t.admin_and_user().await;
+    let uid = t.me(&u).await["id"].as_i64().unwrap();
+    t.call(
+        "PUT",
+        &format!("/api/admin/users/{uid}/verify"),
+        Some(&a),
+        None,
+    )
+    .await;
+    let other = t.user("o@test.com", "other", "other123").await;
+
+    let mine = t.upload_book(&u, "Milik user", PDF).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let file = t
+        .dir
+        .path()
+        .join("media")
+        .read_dir()
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let url = format!("/api/books/{mine}");
+    assert_eq!(
+        t.call("DELETE", &url, None, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    // Bukan pemilik & bukan admin.
+    assert_eq!(
+        t.call("DELETE", &url, Some(&other), None).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let r = t.call("DELETE", &url, Some(&u), None).await;
+    assert_eq!(r.json()["message"], "Book deleted successfully");
+    assert!(!file.exists());
+    assert_eq!(
+        t.call("DELETE", &url, Some(&u), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Admin boleh menghapus buku siapa pun (moderasi).
+    let id = t.upload_book(&u, "Lagi", PDF).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let r = t
+        .call("DELETE", &format!("/api/books/{id}"), Some(&a), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(t.get("/api/books", None).await.json(), json!([]));
+}
