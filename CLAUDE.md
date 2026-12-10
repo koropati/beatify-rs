@@ -3,7 +3,7 @@
 ## Unit Test (WAJIB)
 
 - Setiap fitur baru / perubahan kode backend atau Flutter **wajib** disertai update/tambah test, dan test harus hijau sebelum commit.
-  - Backend: `cd backend && cargo llvm-cov --ignore-filename-regex 'src/main.rs'` — coverage baris **100%** (gate CI `--fail-under-lines 100`).
+  - Backend (butuh PostgreSQL, set `DATABASE_URL` ke server yang boleh `CREATE DATABASE`): `cd backend && cargo llvm-cov --ignore-filename-regex 'src/main.rs'` — coverage baris **100%** (gate CI `--fail-under-lines 100`).
   - Flutter: `cd flutter_app && flutter test --coverage` — 100% untuk layer logika (`domain/`, `data/`, `presentation/providers/`, `core/network/`). UI murni dan pembungkus plugin platform dikecualikan.
 - Juga lulus: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo audit`.
 
@@ -20,4 +20,4 @@
 ## Rilis
 
 - Format `vX.Y.Z`; ikuti aturan penomoran global (X dikunci, fitur → Y, perbaikan → Z).
-- Rilis (bukan pre-release) otomatis ter-deploy ke home server lewat `beatify-update.timer` (lihat README).
+- Rilis (bukan pre-release) otomatis ter-deploy (API + Flutter web) ke home server lewat `beatify-update.timer` (lihat README).

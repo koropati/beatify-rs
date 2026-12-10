@@ -1,14 +1,18 @@
 # Beatify (Rust) 🎵
 
 Port dari [beatify](https://github.com/koropati/beatify): aplikasi music streaming Flutter dengan backend
-yang ditulis ulang dalam **Rust** (Axum + SQLite). Kontrak API sama persis, jadi `flutter_app/` tidak berubah
-selain domain API: `https://beatify-api.satriakode.web.id`.
+yang ditulis ulang dalam **Rust** (Axum + PostgreSQL). Kontrak API sama persis, jadi `flutter_app/` tidak berubah
+selain domain API.
+
+- Web: **https://beatify.satriakode.web.id** (Flutter web)
+- API: **https://beatify-api.satriakode.web.id**
+- Android/iOS/desktop: build dari `flutter_app/`
 
 | Folder | Isi |
 |---|---|
 | `backend/src` | `lib.rs` (router, config, error `{"detail"}`), `auth.rs` (JWT HS256 + bcrypt), `users.rs` (profil + admin user), `songs.rs` (lagu, streaming Range, playlist, admin lagu), `media.rs` (multipart, WebP) |
-| `backend/migrations` | skema SQLite (dijalankan otomatis saat start) |
-| `backend/deploy` | installer home server, unit systemd, updater rilis |
+| `backend/migrations` | skema PostgreSQL (dijalankan otomatis saat start) |
+| `backend/deploy` | installer home server, unit systemd, updater rilis, site nginx untuk web |
 | `flutter_app` | client Flutter (Android, iOS, Web, desktop) |
 
 Beda dari versi Python: cover lagu juga dikonversi ke WebP, URL media di playlist/profil memakai
@@ -18,23 +22,26 @@ dan token reset sandi hanya dikirim di respons bila `RESET_TOKEN_IN_RESPONSE=tru
 ## Dev
 
 ```sh
+podman run -d --name beatify-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55433:5432 postgres:17
+export DATABASE_URL=postgres://postgres:test@127.0.0.1:55433/postgres
 cd backend
 SECRET_KEY=$(openssl rand -hex 32) RESET_TOKEN_IN_RESPONSE=true cargo run   # http://127.0.0.1:8000
-cargo llvm-cov --ignore-filename-regex 'src/main.rs'                       # test + coverage (target 100%)
+cargo llvm-cov --ignore-filename-regex 'src/main.rs'   # test (DB baru per test via #[sqlx::test]) + coverage 100%
 ```
 
 Admin: user pertama yang register otomatis admin, atau
 `ADMIN_USERNAME=.. ADMIN_EMAIL=.. ADMIN_PASSWORD=.. cargo run -- create-admin`.
 
-Flutter: lihat `flutter_app/README.md` (`flutter pub get && flutter run`).
+Flutter: `cd flutter_app && flutter run` (Android/iOS/desktop) atau `flutter run -d chrome` / `flutter build web` (web).
 
 ## Deploy (home server)
 
 Deploy bersifat *pull*: tidak ada SSH/port yang dibuka untuk CI.
 
-1. **Rilis** `vX.Y.Z` di GitHub → workflow `Backend` menjalankan test, build binary, melampirkannya ke rilis.
-2. Di server, `beatify-update.timer` (tiap 2 menit) melihat rilis terbaru, cek SHA-256, pasang ke `/opt/beatify`,
-   restart, cek kesehatan; bila gagal otomatis rollback ke binary sebelumnya. Pre-release tidak di-deploy.
+1. **Rilis** `vX.Y.Z` di GitHub → workflow `CI` menjalankan test (Rust + Flutter), build binary API dan Flutter web,
+   lalu melampirkannya ke rilis beserta `SHA256SUMS`.
+2. Di server, `beatify-update.timer` (tiap 2 menit) melihat rilis terbaru, cek SHA-256, pasang API + web ke `/opt/beatify`,
+   restart, cek kesehatan; bila API gagal start otomatis rollback ke binary sebelumnya. Pre-release tidak di-deploy.
 
 Pemasangan awal (sekali, setelah ada rilis pertama):
 
@@ -47,8 +54,10 @@ sudo bash ~/beatify-rs/backend/deploy/beatify-install.sh
 | Hal | Lokasi |
 |---|---|
 | Konfigurasi | `/etc/beatify/env` |
-| Data (SQLite + media) | `/var/lib/beatify` — backup folder ini |
+| Database | PostgreSQL `beatify` (peer auth via unix socket) — backup: `sudo -u postgres pg_dump beatify` |
+| Media | `/var/lib/beatify/media` — backup folder ini |
+| Web statis | `/opt/beatify/web` (nginx `127.0.0.1:8101`) |
 | Log | `journalctl -u beatify -f`, `journalctl -u beatify-update` |
 | Versi terpasang | `/opt/beatify/VERSION` |
 | Deploy manual sekarang | `sudo systemctl start beatify-update` |
-| Publik | `https://beatify-api.satriakode.web.id` (Cloudflare Tunnel `homelab` → `127.0.0.1:8100`) |
+| Publik | API `beatify-api.satriakode.web.id` → `127.0.0.1:8100`, web `beatify.satriakode.web.id` → `127.0.0.1:8101` (Cloudflare Tunnel `homelab`) |

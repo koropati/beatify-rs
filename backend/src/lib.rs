@@ -5,7 +5,7 @@ mod media;
 mod songs;
 mod users;
 
-use std::{path::PathBuf, str::FromStr, sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -19,10 +19,7 @@ use axum::{
 };
 use serde::Serialize;
 use serde_json::json;
-use sqlx::{
-    FromRow, SqlitePool,
-    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
-};
+use sqlx::{FromRow, PgPool, postgres::PgPoolOptions};
 use tower_http::{cors::CorsLayer, set_header::SetResponseHeaderLayer};
 
 pub struct Config {
@@ -55,7 +52,7 @@ impl Config {
 
 #[derive(Clone)]
 pub struct AppState {
-    pub db: SqlitePool,
+    pub db: PgPool,
     pub cfg: Arc<Config>,
 }
 
@@ -65,16 +62,11 @@ impl AppState {
     }
 }
 
-pub async fn connect(url: &str) -> anyhow::Result<SqlitePool> {
-    let opts = SqliteConnectOptions::from_str(url)?
-        .create_if_missing(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .busy_timeout(Duration::from_secs(5));
-    // ":memory:" = satu DB per koneksi, jadi batasi ke 1 koneksi (dipakai test).
-    let max = if url.contains(":memory:") { 1 } else { 8 };
-    let db = SqlitePoolOptions::new()
-        .max_connections(max)
-        .connect_with(opts)
+pub async fn connect(url: &str) -> anyhow::Result<PgPool> {
+    let db = PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(url)
         .await?;
     // ignore_missing: binary lama tetap bisa start setelah rollback walau migrasi baru sudah jalan.
     sqlx::migrate!().set_ignore_missing(true).run(&db).await?;
@@ -261,7 +253,7 @@ async fn image(
 
 /// Buat admin awal bila belum ada admin. Mengembalikan false bila dilewati.
 pub async fn create_admin(
-    db: &SqlitePool,
+    db: &PgPool,
     username: &str,
     email: &str,
     password: &str,
@@ -273,7 +265,7 @@ pub async fn create_admin(
     if exists.is_some() {
         return Ok(false);
     }
-    sqlx::query("INSERT INTO users (email, username, hashed_password, role, is_verified) VALUES (?, ?, ?, 'admin', 1)")
+    sqlx::query("INSERT INTO users (email, username, hashed_password, role, is_verified) VALUES ($1, $2, $3, 'admin', TRUE)")
         .bind(email)
         .bind(username)
         .bind(auth::hash_password(password.to_string()).await)

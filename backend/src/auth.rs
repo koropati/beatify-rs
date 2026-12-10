@@ -79,7 +79,7 @@ impl FromRequestParts<AppState> for CurrentUser {
             DecodingKey::from_secret(s.cfg.secret.as_bytes()).expect("kunci HMAC selalu valid");
         let data = jsonwebtoken::decode::<Claims>(token, &key, &Validation::new(Algorithm::HS256))
             .map_err(|_| invalid())?;
-        let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE username = ?")
+        let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE username = $1")
             .bind(&data.claims.sub)
             .fetch_optional(&s.db)
             .await?
@@ -112,8 +112,8 @@ impl User {
 
 pub async fn taken(s: &AppState, column: &str, value: &str, except_id: i64) -> ApiResult<bool> {
     let sql = match column {
-        "email" => "SELECT EXISTS(SELECT 1 FROM users WHERE email = ? AND id != ?)",
-        _ => "SELECT EXISTS(SELECT 1 FROM users WHERE username = ? AND id != ?)",
+        "email" => "SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND id != $2)",
+        _ => "SELECT EXISTS(SELECT 1 FROM users WHERE username = $1 AND id != $2)",
     };
     Ok(sqlx::query_scalar(sql)
         .bind(value)
@@ -142,7 +142,7 @@ pub async fn ensure_free(
 }
 
 pub async fn find_user(s: &AppState, id: i64) -> ApiResult<User> {
-    sqlx::query_as("SELECT * FROM users WHERE id = ?")
+    sqlx::query_as("SELECT * FROM users WHERE id = $1")
         .bind(id)
         .fetch_optional(&s.db)
         .await?
@@ -167,7 +167,7 @@ pub async fn register(
         .fetch_one(&s.db)
         .await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO users (email, username, hashed_password, role, is_verified) VALUES (?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO users (email, username, hashed_password, role, is_verified) VALUES ($1, $2, $3, $4, $5) RETURNING id",
     )
     .bind(&req.email)
     .bind(&req.username)
@@ -195,7 +195,7 @@ pub async fn login(
     State(s): State<AppState>,
     FormIn(req): FormIn<Login>,
 ) -> ApiResult<Json<Token>> {
-    let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE username = ?")
+    let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE username = $1")
         .bind(&req.username)
         .fetch_optional(&s.db)
         .await?;
@@ -227,7 +227,7 @@ pub async fn forgot_password(
 ) -> ApiResult<Json<Message>> {
     validate_email(&req.email)?;
     let generic = "If this email exists, a reset token has been sent.";
-    let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE email = ?")
+    let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE email = $1")
         .bind(&req.email)
         .fetch_optional(&s.db)
         .await?;
@@ -241,7 +241,7 @@ pub async fn forgot_password(
     } else {
         format!("{:016x}", rand::random::<u64>())
     };
-    sqlx::query("UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?")
+    sqlx::query("UPDATE users SET reset_token = $1, reset_token_expiry = $2 WHERE id = $3")
         .bind(&token)
         .bind(now() + RESET_TTL_SECS)
         .bind(user.id)
@@ -268,7 +268,7 @@ pub async fn reset_password(
     State(s): State<AppState>,
     JsonIn(req): JsonIn<ResetPassword>,
 ) -> ApiResult<Json<Message>> {
-    let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE reset_token = ?")
+    let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE reset_token = $1")
         .bind(&req.token)
         .fetch_optional(&s.db)
         .await?;
@@ -278,7 +278,7 @@ pub async fn reset_password(
     if expiry < now() {
         return Err(err(StatusCode::BAD_REQUEST, "Token has expired"));
     }
-    sqlx::query("UPDATE users SET hashed_password = ?, reset_token = NULL, reset_token_expiry = NULL WHERE id = ?")
+    sqlx::query("UPDATE users SET hashed_password = $1, reset_token = NULL, reset_token_expiry = NULL WHERE id = $2")
         .bind(hash_password(req.new_password).await)
         .bind(user.id)
         .execute(&s.db)

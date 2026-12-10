@@ -10,6 +10,7 @@ use axum::{
 use beatify::{AppState, Config};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use tower::ServiceExt;
 
 const SECRET: &str = "test-secret-key-yang-panjangnya-lebih-dari-32";
@@ -36,9 +37,8 @@ impl Res {
     }
 }
 
-async fn setup_with(demo_reset: bool) -> T {
+async fn setup_with(db: PgPool, demo_reset: bool) -> T {
     let dir = tempfile::tempdir().unwrap();
-    let db = beatify::connect("sqlite::memory:").await.unwrap();
     let cfg = Config {
         secret: SECRET.into(),
         base_url: BASE.into(),
@@ -56,8 +56,8 @@ async fn setup_with(demo_reset: bool) -> T {
     }
 }
 
-async fn setup() -> T {
-    setup_with(true).await
+async fn setup(db: PgPool) -> T {
+    setup_with(db, true).await
 }
 
 impl T {
@@ -256,18 +256,18 @@ fn token_for(sub: Value, exp_offset: i64) -> String {
 
 // ---------- Umum ----------
 
-#[tokio::test]
-async fn root_and_security_headers() {
-    let t = setup().await;
+#[sqlx::test]
+async fn root_and_security_headers(db: PgPool) {
+    let t = setup(db).await;
     let r = t.get("/", None).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.json()["message"], "Welcome to Beatify API v2");
     assert_eq!(r.headers["x-content-type-options"], "nosniff");
 }
 
-#[tokio::test]
-async fn image_not_found_and_traversal_rejected() {
-    let t = setup().await;
+#[sqlx::test]
+async fn image_not_found_and_traversal_rejected(db: PgPool) {
+    let t = setup(db).await;
     assert_eq!(
         t.get("/api/image/nope.webp", None).await.status,
         StatusCode::NOT_FOUND
@@ -281,9 +281,9 @@ async fn image_not_found_and_traversal_rejected() {
     );
 }
 
-#[tokio::test]
-async fn image_served_with_content_type() {
-    let t = setup().await;
+#[sqlx::test]
+async fn image_served_with_content_type(db: PgPool) {
+    let t = setup(db).await;
     std::fs::create_dir_all(t.media("")).unwrap();
     std::fs::write(t.media("x.webp"), b"RIFF").unwrap();
     let r = t.get("/api/image/x.webp", None).await;
@@ -292,9 +292,9 @@ async fn image_served_with_content_type() {
     assert_eq!(r.body, b"RIFF");
 }
 
-#[tokio::test]
-async fn create_admin_only_once() {
-    let t = setup().await;
+#[sqlx::test]
+async fn create_admin_only_once(db: PgPool) {
+    let t = setup(db).await;
     assert!(
         beatify::create_admin(&t.state.db, "root", "root@test.com", "pw")
             .await
@@ -336,20 +336,20 @@ fn config_from_env() {
 }
 
 #[tokio::test]
-async fn connect_file_database_runs_migrations() {
-    let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}", dir.path().join("b.db").display());
-    let db = beatify::connect(&url).await.unwrap();
-    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+async fn connect_runs_migrations() {
+    let db = beatify::connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
         .fetch_one(&db)
         .await
         .unwrap();
-    assert_eq!(n, 0);
+    assert!(n >= 1);
 }
 
-#[tokio::test]
-async fn database_error_is_500_without_leaking() {
-    let t = setup().await;
+#[sqlx::test]
+async fn database_error_is_500_without_leaking(db: PgPool) {
+    let t = setup(db).await;
     sqlx::query("DROP TABLE playlist_songs")
         .execute(&t.state.db)
         .await
@@ -365,9 +365,9 @@ async fn database_error_is_500_without_leaking() {
 
 // ---------- Auth ----------
 
-#[tokio::test]
-async fn first_user_is_admin_second_is_regular() {
-    let t = setup().await;
+#[sqlx::test]
+async fn first_user_is_admin_second_is_regular(db: PgPool) {
+    let t = setup(db).await;
     let r = t.register("admin@test.com", "admin", "x").await;
     assert_eq!(r.status, StatusCode::OK);
     let j = r.json();
@@ -384,9 +384,9 @@ async fn first_user_is_admin_second_is_regular() {
     assert_eq!(j["profile_picture_url"], Value::Null);
 }
 
-#[tokio::test]
-async fn register_duplicates_and_validation() {
-    let t = setup().await;
+#[sqlx::test]
+async fn register_duplicates_and_validation(db: PgPool) {
+    let t = setup(db).await;
     t.register("a@test.com", "a", "x").await;
     let r = t.register("a@test.com", "b", "x").await;
     assert_eq!(
@@ -424,9 +424,9 @@ async fn register_duplicates_and_validation() {
     assert!(!r.detail().is_empty());
 }
 
-#[tokio::test]
-async fn login_success_and_failures() {
-    let t = setup().await;
+#[sqlx::test]
+async fn login_success_and_failures(db: PgPool) {
+    let t = setup(db).await;
     t.register("a@test.com", "a", "secret").await;
     let r = t.login("a", "secret").await;
     assert_eq!(r.status, StatusCode::OK);
@@ -446,17 +446,17 @@ async fn login_success_and_failures() {
     );
 }
 
-#[tokio::test]
-async fn long_password_truncated_like_bcrypt() {
-    let t = setup().await;
+#[sqlx::test]
+async fn long_password_truncated_like_bcrypt(db: PgPool) {
+    let t = setup(db).await;
     let long = "p".repeat(100);
     t.register("a@test.com", "a", &long).await;
     assert_eq!(t.login("a", &"p".repeat(72)).await.status, StatusCode::OK);
 }
 
-#[tokio::test]
-async fn bad_tokens_are_401() {
-    let t = setup().await;
+#[sqlx::test]
+async fn bad_tokens_are_401(db: PgPool) {
+    let t = setup(db).await;
     t.register("a@test.com", "a", "x").await;
     let r = t.get("/api/users/me", None).await;
     assert_eq!(
@@ -483,9 +483,9 @@ async fn bad_tokens_are_401() {
     );
 }
 
-#[tokio::test]
-async fn forgot_and_reset_password_demo_mode() {
-    let t = setup().await;
+#[sqlx::test]
+async fn forgot_and_reset_password_demo_mode(db: PgPool) {
+    let t = setup(db).await;
     t.register("a@test.com", "a", "old").await;
     let r = t
         .call(
@@ -542,9 +542,9 @@ async fn forgot_and_reset_password_demo_mode() {
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-#[tokio::test]
-async fn forgot_password_production_hides_token() {
-    let t = setup_with(false).await;
+#[sqlx::test]
+async fn forgot_password_production_hides_token(db: PgPool) {
+    let t = setup_with(db, false).await;
     t.register("a@test.com", "a", "old").await;
     let r = t
         .call(
@@ -565,9 +565,9 @@ async fn forgot_password_production_hides_token() {
     assert_eq!(token.len(), 16);
 }
 
-#[tokio::test]
-async fn reset_password_expired_token() {
-    let t = setup().await;
+#[sqlx::test]
+async fn reset_password_expired_token(db: PgPool) {
+    let t = setup(db).await;
     t.register("a@test.com", "a", "old").await;
     sqlx::query("UPDATE users SET reset_token = '123456', reset_token_expiry = 1")
         .execute(&t.state.db)
@@ -589,9 +589,9 @@ async fn reset_password_expired_token() {
 
 // ---------- Users ----------
 
-#[tokio::test]
-async fn me_returns_user() {
-    let t = setup().await;
+#[sqlx::test]
+async fn me_returns_user(db: PgPool) {
+    let t = setup(db).await;
     let (a, u) = t.admin_and_user().await;
     let me = t.me(&u).await;
     assert_eq!(
@@ -605,9 +605,9 @@ async fn me_returns_user() {
     assert_eq!(t.me(&a).await["role"], "admin");
 }
 
-#[tokio::test]
-async fn update_profile_rules() {
-    let t = setup().await;
+#[sqlx::test]
+async fn update_profile_rules(db: PgPool) {
+    let t = setup(db).await;
     let (_a, u) = t.admin_and_user().await;
     let r = t
         .call(
@@ -676,9 +676,9 @@ async fn update_profile_rules() {
     assert_eq!(r.json()["email"], "z@test.com");
 }
 
-#[tokio::test]
-async fn change_password() {
-    let t = setup().await;
+#[sqlx::test]
+async fn change_password(db: PgPool) {
+    let t = setup(db).await;
     let (_a, u) = t.admin_and_user().await;
     let r = t
         .call(
@@ -704,9 +704,9 @@ async fn change_password() {
     assert_eq!(t.login("user1", "n").await.status, StatusCode::OK);
 }
 
-#[tokio::test]
-async fn profile_picture_converted_to_webp_and_old_removed() {
-    let t = setup().await;
+#[sqlx::test]
+async fn profile_picture_converted_to_webp_and_old_removed(db: PgPool) {
+    let t = setup(db).await;
     let (_a, u) = t.admin_and_user().await;
     let r = t.upload_picture(&u, "image/png", &png(2000, 1000)).await;
     assert_eq!(r.status, StatusCode::OK);
@@ -733,9 +733,9 @@ async fn profile_picture_converted_to_webp_and_old_removed() {
     assert_eq!(img.headers["content-type"], "image/webp");
 }
 
-#[tokio::test]
-async fn profile_picture_rejections() {
-    let t = setup().await;
+#[sqlx::test]
+async fn profile_picture_rejections(db: PgPool) {
+    let t = setup(db).await;
     let (_a, u) = t.admin_and_user().await;
     let r = t.upload_picture(&u, "text/plain", b"hello").await;
     assert_eq!(
@@ -775,9 +775,9 @@ async fn profile_picture_rejections() {
 
 // ---------- Admin: user ----------
 
-#[tokio::test]
-async fn admin_endpoints_require_admin() {
-    let t = setup().await;
+#[sqlx::test]
+async fn admin_endpoints_require_admin(db: PgPool) {
+    let t = setup(db).await;
     let (_a, u) = t.admin_and_user().await;
     for (m, uri, body) in [
         ("GET", "/api/admin/users", None),
@@ -805,9 +805,9 @@ async fn admin_endpoints_require_admin() {
     }
 }
 
-#[tokio::test]
-async fn admin_list_and_verify_users() {
-    let t = setup().await;
+#[sqlx::test]
+async fn admin_list_and_verify_users(db: PgPool) {
+    let t = setup(db).await;
     let (a, u) = t.admin_and_user().await;
     t.upload_picture(&u, "image/png", &png(4, 4)).await;
     let all = t.get("/api/admin/users", Some(&a)).await.json();
@@ -862,9 +862,9 @@ async fn admin_list_and_verify_users() {
     );
 }
 
-#[tokio::test]
-async fn admin_update_user() {
-    let t = setup().await;
+#[sqlx::test]
+async fn admin_update_user(db: PgPool) {
+    let t = setup(db).await;
     let (a, u) = t.admin_and_user().await;
     let id = t.me(&u).await["id"].as_i64().unwrap();
     let put = |body: Value| {
@@ -931,9 +931,9 @@ async fn admin_update_user() {
 
 // ---------- Songs ----------
 
-#[tokio::test]
-async fn list_songs_public_with_pagination() {
-    let t = setup().await;
+#[sqlx::test]
+async fn list_songs_public_with_pagination(db: PgPool) {
+    let t = setup(db).await;
     let a = t.admin().await;
     assert_eq!(t.get("/api/songs", None).await.json(), json!([]));
     for i in 0..3 {
@@ -946,9 +946,9 @@ async fn list_songs_public_with_pagination() {
     assert_eq!(page.as_array().unwrap().len(), 1);
 }
 
-#[tokio::test]
-async fn upload_permissions() {
-    let t = setup().await;
+#[sqlx::test]
+async fn upload_permissions(db: PgPool) {
+    let t = setup(db).await;
     let (a, u) = t.admin_and_user().await;
     assert_eq!(
         t.multipart("/api/songs/upload", None, &[]).await.status,
@@ -970,9 +970,9 @@ async fn upload_permissions() {
     assert_eq!(r.json()["owner_id"], id);
 }
 
-#[tokio::test]
-async fn upload_song_stores_file_duration_and_cover() {
-    let t = setup().await;
+#[sqlx::test]
+async fn upload_song_stores_file_duration_and_cover(db: PgPool) {
+    let t = setup(db).await;
     let a = t.admin().await;
     let r = t.upload_song(&a, "Song", Some(&png(32, 32))).await;
     assert_eq!(r.status, StatusCode::OK);
@@ -1008,9 +1008,9 @@ async fn upload_song_stores_file_duration_and_cover() {
     assert_eq!(r.json()["cover_image_url"], Value::Null);
 }
 
-#[tokio::test]
-async fn upload_song_rejections() {
-    let t = setup().await;
+#[sqlx::test]
+async fn upload_song_rejections(db: PgPool) {
+    let t = setup(db).await;
     let a = t.admin().await;
     let r = t
         .multipart(
@@ -1089,9 +1089,9 @@ async fn upload_song_rejections() {
     assert_eq!(r.json()["cover_image_url"], Value::Null);
 }
 
-#[tokio::test]
-async fn upload_song_storage_failure() {
-    let t = setup().await;
+#[sqlx::test]
+async fn upload_song_storage_failure(db: PgPool) {
+    let t = setup(db).await;
     let a = t.admin().await;
     // MEDIA_DIR berupa file → folder tak bisa dibuat → 400 tanpa membocorkan path.
     std::fs::write(t.dir.path().join("media"), b"x").unwrap();
@@ -1102,9 +1102,9 @@ async fn upload_song_storage_failure() {
     );
 }
 
-#[tokio::test]
-async fn stream_song_supports_range() {
-    let t = setup().await;
+#[sqlx::test]
+async fn stream_song_supports_range(db: PgPool) {
+    let t = setup(db).await;
     let a = t.admin().await;
     let id = t.upload_song(&a, "S", None).await.json()["id"]
         .as_i64()
@@ -1139,9 +1139,9 @@ async fn stream_song_supports_range() {
 
 // ---------- Playlists ----------
 
-#[tokio::test]
-async fn playlists_flow() {
-    let t = setup().await;
+#[sqlx::test]
+async fn playlists_flow(db: PgPool) {
+    let t = setup(db).await;
     let (a, u) = t.admin_and_user().await;
     assert_eq!(
         t.get("/api/playlists", None).await.status,
@@ -1238,9 +1238,9 @@ async fn playlists_flow() {
 
 // ---------- Admin: lagu ----------
 
-#[tokio::test]
-async fn admin_update_and_delete_song() {
-    let t = setup().await;
+#[sqlx::test]
+async fn admin_update_and_delete_song(db: PgPool) {
+    let t = setup(db).await;
     let (a, u) = t.admin_and_user().await;
     let song = t.upload_song(&a, "Old", Some(&png(4, 4))).await.json();
     let id = song["id"].as_i64().unwrap();

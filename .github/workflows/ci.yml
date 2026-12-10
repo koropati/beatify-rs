@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", "flutter_app/**", ".github/workflows/ci.yml"]
+  pull_request:
+    paths: ["backend/**", "flutter_app/**", ".github/workflows/ci.yml"]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      # #[sqlx::test] membuat database baru per test di server ini.
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt, llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # Gate coverage 100% baris (main.rs = entrypoint CLI, dikecualikan).
+      - run: cargo llvm-cov --locked --ignore-filename-regex 'src/main.rs' --fail-under-lines 100
+
+  flutter:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.4
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+
+  # Rilis (bukan pre-release) → binary API + build web dilampirkan ke rilis
+  # → home server menjemput lewat beatify-update.timer.
+  release:
+    if: github.event_name == 'release'
+    needs: [test, flutter]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.4
+          cache: true
+      - run: cargo build --release --locked
+      - name: Build Flutter web
+        working-directory: flutter_app
+        run: flutter pub get && flutter build web --release
+      - name: Lampirkan binary + web ke rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tar -czf beatify-x86_64-linux.tar.gz -C target/release beatify
+          tar -czf beatify-web.tar.gz -C ../flutter_app/build/web .
+          sha256sum beatify-x86_64-linux.tar.gz beatify-web.tar.gz > SHA256SUMS
+          gh release upload "$TAG" beatify-x86_64-linux.tar.gz beatify-web.tar.gz SHA256SUMS --clobber

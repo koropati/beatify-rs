@@ -32,7 +32,7 @@ pub async fn update_me(
     }
     ensure_free(&s, None, Some(&req.username), u.id).await?;
     ensure_free(&s, email.as_deref(), None, u.id).await?;
-    sqlx::query("UPDATE users SET username = ?, email = COALESCE(?, email) WHERE id = ?")
+    sqlx::query("UPDATE users SET username = $1, email = COALESCE($2, email) WHERE id = $3")
         .bind(&req.username)
         .bind(email)
         .bind(u.id)
@@ -58,7 +58,7 @@ pub async fn change_password(
             "Current password is incorrect",
         ));
     }
-    sqlx::query("UPDATE users SET hashed_password = ? WHERE id = ?")
+    sqlx::query("UPDATE users SET hashed_password = $1 WHERE id = $2")
         .bind(hash_password(req.new_password).await)
         .bind(u.id)
         .execute(&s.db)
@@ -94,7 +94,7 @@ pub async fn upload_picture(
                 "File provided is not a valid image",
             )
         })?;
-    sqlx::query("UPDATE users SET profile_picture = ? WHERE id = ?")
+    sqlx::query("UPDATE users SET profile_picture = $1 WHERE id = $2")
         .bind(&name)
         .bind(u.id)
         .execute(&s.db)
@@ -113,7 +113,7 @@ async fn users_where(
 ) -> ApiResult<Json<Vec<UserOut>>> {
     admin.require_admin()?;
     let users: Vec<User> =
-        sqlx::query_as("SELECT * FROM users WHERE (? = 0 OR is_verified = 0) ORDER BY id")
+        sqlx::query_as("SELECT * FROM users WHERE (NOT $1 OR NOT is_verified) ORDER BY id")
             .bind(unverified_only)
             .fetch_all(&s.db)
             .await?;
@@ -143,7 +143,7 @@ pub async fn verify(
     if find_user(&s, id).await?.is_verified {
         return Err(err(StatusCode::BAD_REQUEST, "User is already verified"));
     }
-    sqlx::query("UPDATE users SET is_verified = 1 WHERE id = ?")
+    sqlx::query("UPDATE users SET is_verified = TRUE WHERE id = $1")
         .bind(id)
         .execute(&s.db)
         .await?;
@@ -184,8 +184,8 @@ pub async fn admin_update(
         return Err(err(StatusCode::BAD_REQUEST, "Invalid role"));
     }
     sqlx::query(
-        "UPDATE users SET username = COALESCE(?, username), email = COALESCE(?, email),
-         role = COALESCE(?, role), is_verified = COALESCE(?, is_verified) WHERE id = ?",
+        "UPDATE users SET username = COALESCE($1, username), email = COALESCE($2, email),
+         role = COALESCE($3, role), is_verified = COALESCE($4, is_verified) WHERE id = $5",
     )
     .bind(username)
     .bind(email)

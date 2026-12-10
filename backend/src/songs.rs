@@ -59,7 +59,7 @@ fn song_not_found() -> ApiError {
 }
 
 async fn find_song(s: &AppState, id: i64) -> ApiResult<Song> {
-    sqlx::query_as("SELECT * FROM songs WHERE id = ?")
+    sqlx::query_as("SELECT * FROM songs WHERE id = $1")
         .bind(id)
         .fetch_optional(&s.db)
         .await?
@@ -76,7 +76,7 @@ pub async fn list(
     State(s): State<AppState>,
     Query(p): Query<Page>,
 ) -> ApiResult<Json<Vec<SongOut>>> {
-    let songs = sqlx::query_as("SELECT * FROM songs ORDER BY id LIMIT ? OFFSET ?")
+    let songs = sqlx::query_as("SELECT * FROM songs ORDER BY id LIMIT $1 OFFSET $2")
         .bind(p.limit.unwrap_or(100))
         .bind(p.skip.unwrap_or(0))
         .fetch_all(&s.db)
@@ -147,7 +147,7 @@ pub async fn upload(
 
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO songs (title, artist, album, duration, file_path, cover_image_path, owner_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(title)
     .bind(artist)
@@ -179,7 +179,7 @@ async fn playlist_out(
 ) -> ApiResult<PlaylistOut> {
     let songs = sqlx::query_as(
         "SELECT songs.* FROM songs JOIN playlist_songs ps ON ps.song_id = songs.id
-         WHERE ps.playlist_id = ? ORDER BY ps.position",
+         WHERE ps.playlist_id = $1 ORDER BY ps.position",
     )
     .bind(id)
     .fetch_all(&s.db)
@@ -197,7 +197,7 @@ pub async fn playlists(
     CurrentUser(u): CurrentUser,
 ) -> ApiResult<Json<Vec<PlaylistOut>>> {
     let rows: Vec<(i64, String)> =
-        sqlx::query_as("SELECT id, name FROM playlists WHERE owner_id = ? ORDER BY id")
+        sqlx::query_as("SELECT id, name FROM playlists WHERE owner_id = $1 ORDER BY id")
             .bind(u.id)
             .fetch_all(&s.db)
             .await?;
@@ -219,7 +219,7 @@ pub async fn create_playlist(
     JsonIn(req): JsonIn<CreatePlaylist>,
 ) -> ApiResult<Json<PlaylistOut>> {
     let id: i64 =
-        sqlx::query_scalar("INSERT INTO playlists (name, owner_id) VALUES (?, ?) RETURNING id")
+        sqlx::query_scalar("INSERT INTO playlists (name, owner_id) VALUES ($1, $2) RETURNING id")
             .bind(&req.name)
             .bind(u.id)
             .fetch_one(&s.db)
@@ -238,19 +238,20 @@ pub async fn add_to_playlist(
     Path((playlist_id, song_id)): Path<(i64, i64)>,
 ) -> ApiResult<Json<PlaylistOut>> {
     let name: String =
-        sqlx::query_scalar("SELECT name FROM playlists WHERE id = ? AND owner_id = ?")
+        sqlx::query_scalar("SELECT name FROM playlists WHERE id = $1 AND owner_id = $2")
             .bind(playlist_id)
             .bind(u.id)
             .fetch_optional(&s.db)
             .await?
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "Playlist not found"))?;
     find_song(&s, song_id).await?;
-    let added =
-        sqlx::query("INSERT OR IGNORE INTO playlist_songs (playlist_id, song_id) VALUES (?, ?)")
-            .bind(playlist_id)
-            .bind(song_id)
-            .execute(&s.db)
-            .await?;
+    let added = sqlx::query(
+        "INSERT INTO playlist_songs (playlist_id, song_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(playlist_id)
+    .bind(song_id)
+    .execute(&s.db)
+    .await?;
     if added.rows_affected() == 0 {
         return Err(err(StatusCode::BAD_REQUEST, "Song already in playlist"));
     }
@@ -286,7 +287,7 @@ pub async fn admin_update(
     admin.require_admin()?;
     find_song(&s, id).await?;
     sqlx::query(
-        "UPDATE songs SET title = COALESCE(?, title), artist = COALESCE(?, artist), album = COALESCE(?, album) WHERE id = ?",
+        "UPDATE songs SET title = COALESCE($1, title), artist = COALESCE($2, artist), album = COALESCE($3, album) WHERE id = $4",
     )
     .bind(req.title)
     .bind(req.artist)
@@ -305,7 +306,7 @@ pub async fn admin_delete(
     admin.require_admin()?;
     let song = find_song(&s, id).await?;
     // playlist_songs ikut terhapus (ON DELETE CASCADE).
-    sqlx::query("DELETE FROM songs WHERE id = ?")
+    sqlx::query("DELETE FROM songs WHERE id = $1")
         .bind(id)
         .execute(&s.db)
         .await?;

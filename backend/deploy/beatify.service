@@ -1,7 +1,7 @@
 [Unit]
 Description=Beatify API (Rust)
-After=network-online.target
-Wants=network-online.target
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
 
 [Service]
 User=beatify
@@ -10,12 +10,12 @@ EnvironmentFile=/etc/beatify/env
 ExecStart=/opt/beatify/beatify
 Restart=on-failure
 RestartSec=3
-# Database SQLite + media di /var/lib/beatify (dibuat systemd, milik user beatify).
+# Media di /var/lib/beatify (dibuat systemd, milik user beatify). Database: PostgreSQL lokal via unix socket.
 StateDirectory=beatify
 StateDirectoryMode=0750
 WorkingDirectory=/var/lib/beatify
 
-# Sandbox: app hanya butuh jaringan + tulis /var/lib/beatify.
+# Sandbox: app hanya butuh jaringan, socket PostgreSQL, dan tulis /var/lib/beatify.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

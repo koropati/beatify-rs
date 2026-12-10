@@ -12,7 +12,7 @@ async fn main() -> anyhow::Result<()> {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
-    let db = beatify::connect(&env("DATABASE_URL", "sqlite://beatify.db")).await?;
+    let db = beatify::connect(&env("DATABASE_URL", "postgres://beatify@localhost/beatify")).await?;
 
     match std::env::args().nth(1).as_deref() {
         // Dipakai installer: buat admin awal dari env bila belum ada admin.
