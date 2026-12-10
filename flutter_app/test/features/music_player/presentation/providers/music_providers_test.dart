@@ -7,6 +7,7 @@ import 'package:flutter_app/features/music_player/domain/entities/local_song_ove
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart';
 import 'package:flutter_app/features/music_player/presentation/providers/music_providers.dart';
 import '../../../../mocks.mocks.dart';
+import 'package:flutter_app/features/music_player/domain/entities/home_feed_entity.dart';
 
 void main() {
   late MockMusicRepositoryImpl mockRepo;
@@ -48,6 +49,37 @@ void main() {
   ProviderContainer makeContainer() => ProviderContainer(
     overrides: [musicRepositoryProvider.overrideWithValue(mockRepo)],
   );
+
+  group('homeFeedProvider', () {
+    test('returns feed on success, throws on failure', () async {
+      const feed = HomeFeedEntity(
+        stats: ListeningStats(
+          totalPlays: 2,
+          totalSeconds: 10,
+          topArtists: [],
+          topGenres: [],
+        ),
+        sections: [],
+      );
+      when(mockRepo.getHomeFeed()).thenAnswer((_) async => const Right(feed));
+      var container = makeContainer();
+      addTearDown(container.dispose);
+      expect(
+        (await container.read(homeFeedProvider.future)).stats.totalPlays,
+        2,
+      );
+
+      when(
+        mockRepo.getHomeFeed(),
+      ).thenAnswer((_) async => Left(Exception('offline')));
+      container = makeContainer();
+      addTearDown(container.dispose);
+      await expectLater(
+        container.read(homeFeedProvider.future),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
 
   test('albumsProvider groups online songs by album', () async {
     final withAlbum = SongEntity(

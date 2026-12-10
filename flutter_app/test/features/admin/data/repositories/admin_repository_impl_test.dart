@@ -166,6 +166,7 @@ void main() {
           title: anyNamed('title'),
           artist: anyNamed('artist'),
           album: anyNamed('album'),
+          genre: anyNamed('genre'),
         ),
       ).thenAnswer((_) async => song);
       final result = await repo.updateSong(
@@ -173,10 +174,17 @@ void main() {
         title: 'T',
         artist: 'A',
         album: 'Al',
+        genre: 'Pop',
       );
       expect(result.isRight(), true);
       verify(
-        mockRemote.updateSong(1, title: 'T', artist: 'A', album: 'Al'),
+        mockRemote.updateSong(
+          1,
+          title: 'T',
+          artist: 'A',
+          album: 'Al',
+          genre: 'Pop',
+        ),
       ).called(1);
     });
     test('Left on error', () async {

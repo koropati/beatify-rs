@@ -15,20 +15,20 @@ void main() {
   late MockReadingBookRepositoryImpl repo;
 
   BookEntity book({int id = 1, bool fav = false}) => BookEntity(
-        id: id,
-        filePath: '/$id.pdf',
-        title: 'Book $id',
-        isFavorite: fav,
-        addedAt: DateTime.fromMillisecondsSinceEpoch(0),
-      );
+    id: id,
+    filePath: '/$id.pdf',
+    title: 'Book $id',
+    isFavorite: fav,
+    addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+  );
 
   const file = BookFileEntity(path: '/a.pdf', name: 'a.pdf', sizeBytes: 1);
 
   setUp(() => repo = MockReadingBookRepositoryImpl());
 
-  ProviderContainer makeContainer() => ProviderContainer(overrides: [
-        readingBookRepositoryProvider.overrideWithValue(repo),
-      ]);
+  ProviderContainer makeContainer() => ProviderContainer(
+    overrides: [readingBookRepositoryProvider.overrideWithValue(repo)],
+  );
 
   group('bookGalleryProvider', () {
     test('returns books on success', () async {
@@ -46,14 +46,21 @@ void main() {
       final container = makeContainer();
       addTearDown(container.dispose);
 
-      expect(container.read(bookGalleryProvider.future), throwsA(isA<Exception>()));
+      expect(
+        container.read(bookGalleryProvider.future),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 
   group('favoriteBooksProvider', () {
     test('returns only favorite books', () async {
       when(repo.getGallery()).thenAnswer(
-        (_) async => Right([book(id: 1, fav: true), book(id: 2), book(id: 3, fav: true)]),
+        (_) async => Right([
+          book(id: 1, fav: true),
+          book(id: 2),
+          book(id: 3, fav: true),
+        ]),
       );
       final container = makeContainer();
       addTearDown(container.dispose);
@@ -67,7 +74,10 @@ void main() {
       final container = makeContainer();
       addTearDown(container.dispose);
 
-      expect(container.read(favoriteBooksProvider.future), throwsA(isA<Exception>()));
+      expect(
+        container.read(favoriteBooksProvider.future),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 
@@ -83,11 +93,16 @@ void main() {
     });
 
     test('throws when repository returns Left', () async {
-      when(repo.scanDevicePdfs()).thenAnswer((_) async => Left(Exception('denied')));
+      when(
+        repo.scanDevicePdfs(),
+      ).thenAnswer((_) async => Left(Exception('denied')));
       final container = makeContainer();
       addTearDown(container.dispose);
 
-      expect(container.read(deviceBookFilesProvider.future), throwsA(isA<Exception>()));
+      expect(
+        container.read(deviceBookFilesProvider.future),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 
@@ -116,21 +131,23 @@ void main() {
 
   group('filteredBookGalleryProvider', () {
     setUp(() {
-      when(repo.getGallery()).thenAnswer((_) async => Right([
-            book(id: 1),
-            BookEntity(
-              id: 2,
-              filePath: '/2.pdf',
-              title: 'Clean Architecture',
-              addedAt: DateTime.fromMillisecondsSinceEpoch(0),
-            ),
-            BookEntity(
-              id: 3,
-              filePath: '/3.pdf',
-              title: 'Clean Code',
-              addedAt: DateTime.fromMillisecondsSinceEpoch(0),
-            ),
-          ]));
+      when(repo.getGallery()).thenAnswer(
+        (_) async => Right([
+          book(id: 1),
+          BookEntity(
+            id: 2,
+            filePath: '/2.pdf',
+            title: 'Clean Architecture',
+            addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+          BookEntity(
+            id: 3,
+            filePath: '/3.pdf',
+            title: 'Clean Code',
+            addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+        ]),
+      );
     });
 
     test('returns all when query is empty', () async {
@@ -162,22 +179,24 @@ void main() {
 
   group('filteredFavoriteBooksProvider', () {
     test('filters favorites by title', () async {
-      when(repo.getGallery()).thenAnswer((_) async => Right([
-            BookEntity(
-              id: 1,
-              filePath: '/1.pdf',
-              title: 'Dune',
-              isFavorite: true,
-              addedAt: DateTime.fromMillisecondsSinceEpoch(0),
-            ),
-            BookEntity(
-              id: 2,
-              filePath: '/2.pdf',
-              title: 'Foundation',
-              isFavorite: true,
-              addedAt: DateTime.fromMillisecondsSinceEpoch(0),
-            ),
-          ]));
+      when(repo.getGallery()).thenAnswer(
+        (_) async => Right([
+          BookEntity(
+            id: 1,
+            filePath: '/1.pdf',
+            title: 'Dune',
+            isFavorite: true,
+            addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+          BookEntity(
+            id: 2,
+            filePath: '/2.pdf',
+            title: 'Foundation',
+            isFavorite: true,
+            addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+        ]),
+      );
       final container = makeContainer();
       addTearDown(container.dispose);
       container.read(bookSearchQueryProvider.notifier).state = 'dune';
@@ -200,17 +219,25 @@ void main() {
 
   group('filteredDeviceBookFilesProvider', () {
     setUp(() {
-      when(repo.scanDevicePdfs()).thenAnswer((_) async => const Right([
-            BookFileEntity(path: '/a/novel.pdf', name: 'novel.pdf', sizeBytes: 1),
-            BookFileEntity(path: '/a/report.pdf', name: 'report.pdf', sizeBytes: 1),
-          ]));
+      when(repo.scanDevicePdfs()).thenAnswer(
+        (_) async => const Right([
+          BookFileEntity(path: '/a/novel.pdf', name: 'novel.pdf', sizeBytes: 1),
+          BookFileEntity(
+            path: '/a/report.pdf',
+            name: 'report.pdf',
+            sizeBytes: 1,
+          ),
+        ]),
+      );
     });
 
     test('returns all when query empty', () async {
       final container = makeContainer();
       addTearDown(container.dispose);
 
-      final result = await container.read(filteredDeviceBookFilesProvider.future);
+      final result = await container.read(
+        filteredDeviceBookFilesProvider.future,
+      );
       expect(result.length, 2);
     });
 
@@ -219,7 +246,9 @@ void main() {
       addTearDown(container.dispose);
       container.read(bookSearchQueryProvider.notifier).state = 'NOVEL';
 
-      final result = await container.read(filteredDeviceBookFilesProvider.future);
+      final result = await container.read(
+        filteredDeviceBookFilesProvider.future,
+      );
       expect(result.map((f) => f.name), ['novel.pdf']);
     });
   });
@@ -229,13 +258,22 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      expect(container.read(bookFileDataSourceProvider), isA<BookFileDataSourceImpl>());
-      expect(container.read(bookLibraryDataSourceProvider), isA<BookLibraryDataSourceImpl>());
+      expect(
+        container.read(bookFileDataSourceProvider),
+        isA<BookFileDataSourceImpl>(),
+      );
+      expect(
+        container.read(bookLibraryDataSourceProvider),
+        isA<BookLibraryDataSourceImpl>(),
+      );
       expect(
         container.read(readingBookRepositoryProvider),
         isA<ReadingBookRepositoryImpl>(),
       );
-      expect(container.read(readingBookRepositoryProvider), isA<ReadingBookRepository>());
+      expect(
+        container.read(readingBookRepositoryProvider),
+        isA<ReadingBookRepository>(),
+      );
     });
   });
 
@@ -250,7 +288,9 @@ void main() {
     });
 
     test('addToGallery throws on Left', () async {
-      when(repo.addToGallery(any)).thenAnswer((_) async => Left(Exception('x')));
+      when(
+        repo.addToGallery(any),
+      ).thenAnswer((_) async => Left(Exception('x')));
       final container = makeContainer();
       addTearDown(container.dispose);
 
@@ -261,7 +301,9 @@ void main() {
     });
 
     test('removeFromGallery delegates', () async {
-      when(repo.removeFromGallery(any)).thenAnswer((_) async => const Right(unit));
+      when(
+        repo.removeFromGallery(any),
+      ).thenAnswer((_) async => const Right(unit));
       final container = makeContainer();
       addTearDown(container.dispose);
 
@@ -270,38 +312,51 @@ void main() {
     });
 
     test('removeFromGallery throws on Left', () async {
-      when(repo.removeFromGallery(any)).thenAnswer((_) async => Left(Exception('x')));
+      when(
+        repo.removeFromGallery(any),
+      ).thenAnswer((_) async => Left(Exception('x')));
       final container = makeContainer();
       addTearDown(container.dispose);
 
       expect(
-        () => container.read(bookGalleryControllerProvider).removeFromGallery(5),
+        () =>
+            container.read(bookGalleryControllerProvider).removeFromGallery(5),
         throwsA(isA<Exception>()),
       );
     });
 
     test('toggleFavorite delegates', () async {
-      when(repo.toggleFavorite(any, any)).thenAnswer((_) async => const Right(unit));
+      when(
+        repo.toggleFavorite(any, any),
+      ).thenAnswer((_) async => const Right(unit));
       final container = makeContainer();
       addTearDown(container.dispose);
 
-      await container.read(bookGalleryControllerProvider).toggleFavorite(3, true);
+      await container
+          .read(bookGalleryControllerProvider)
+          .toggleFavorite(3, true);
       verify(repo.toggleFavorite(3, true)).called(1);
     });
 
     test('toggleFavorite throws on Left', () async {
-      when(repo.toggleFavorite(any, any)).thenAnswer((_) async => Left(Exception('x')));
+      when(
+        repo.toggleFavorite(any, any),
+      ).thenAnswer((_) async => Left(Exception('x')));
       final container = makeContainer();
       addTearDown(container.dispose);
 
       expect(
-        () => container.read(bookGalleryControllerProvider).toggleFavorite(3, true),
+        () => container
+            .read(bookGalleryControllerProvider)
+            .toggleFavorite(3, true),
         throwsA(isA<Exception>()),
       );
     });
 
     test('updateProgress delegates', () async {
-      when(repo.updateProgress(any, any)).thenAnswer((_) async => const Right(unit));
+      when(
+        repo.updateProgress(any, any),
+      ).thenAnswer((_) async => const Right(unit));
       final container = makeContainer();
       addTearDown(container.dispose);
 
@@ -310,12 +365,15 @@ void main() {
     });
 
     test('updateProgress throws on Left', () async {
-      when(repo.updateProgress(any, any)).thenAnswer((_) async => Left(Exception('x')));
+      when(
+        repo.updateProgress(any, any),
+      ).thenAnswer((_) async => Left(Exception('x')));
       final container = makeContainer();
       addTearDown(container.dispose);
 
       expect(
-        () => container.read(bookGalleryControllerProvider).updateProgress(2, 9),
+        () =>
+            container.read(bookGalleryControllerProvider).updateProgress(2, 9),
         throwsA(isA<Exception>()),
       );
     });

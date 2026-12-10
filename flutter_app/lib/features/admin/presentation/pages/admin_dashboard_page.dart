@@ -571,6 +571,7 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
   late final TextEditingController _title;
   late final TextEditingController _artist;
   late final TextEditingController _album;
+  late final TextEditingController _genre;
   bool _saving = false;
 
   @override
@@ -579,6 +580,7 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
     _title = TextEditingController(text: widget.song.title);
     _artist = TextEditingController(text: widget.song.artist);
     _album = TextEditingController(text: widget.song.album ?? '');
+    _genre = TextEditingController(text: widget.song.genre ?? '');
   }
 
   @override
@@ -586,6 +588,7 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
     _title.dispose();
     _artist.dispose();
     _album.dispose();
+    _genre.dispose();
     super.dispose();
   }
 
@@ -607,6 +610,7 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
           title: title,
           artist: artist,
           album: album.isEmpty ? '' : album,
+          genre: _genre.text.trim(),
         );
     if (!mounted) return;
     result.fold(
@@ -644,6 +648,8 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
             _DialogField(controller: _artist, label: 'Penyanyi'),
             const SizedBox(height: 12),
             _DialogField(controller: _album, label: 'Album (opsional)'),
+            const SizedBox(height: 12),
+            _DialogField(controller: _genre, label: 'Genre (opsional)'),
           ],
         ),
       ),

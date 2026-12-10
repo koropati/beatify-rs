@@ -10,14 +10,20 @@ void main() {
     });
 
     test('fromPath derives name from a unix path', () {
-      final model = BookFileModel.fromPath('/storage/emulated/0/Download/book.pdf', 2048);
+      final model = BookFileModel.fromPath(
+        '/storage/emulated/0/Download/book.pdf',
+        2048,
+      );
       expect(model.path, '/storage/emulated/0/Download/book.pdf');
       expect(model.name, 'book.pdf');
       expect(model.sizeBytes, 2048);
     });
 
     test('fromPath derives name from a windows path', () {
-      final model = BookFileModel.fromPath(r'C:\Users\me\Documents\novel.pdf', 100);
+      final model = BookFileModel.fromPath(
+        r'C:\Users\me\Documents\novel.pdf',
+        100,
+      );
       expect(model.name, 'novel.pdf');
     });
 

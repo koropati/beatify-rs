@@ -243,12 +243,14 @@ void main() {
         title: 'New',
         artist: 'A',
         album: 'Al',
+        genre: 'Pop',
       );
       expect(song.id, '1');
       final data =
           verify(dio.put(any, data: captureAnyNamed('data'))).captured.single
               as Map;
       expect(data['title'], 'New');
+      expect(data['genre'], 'Pop');
     });
 
     test('throws on non-200', () async {

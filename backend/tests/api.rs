@@ -1,6 +1,6 @@
 //! Test API end-to-end: SQLite in-memory + folder media sementara. Port dari tests/ pytest versi Python.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use axum::{
     Router,
@@ -377,7 +377,7 @@ async fn database_error_is_500_without_leaking(db: PgPool) {
         .execute(&t.state.db)
         .await
         .unwrap();
-    sqlx::query("DROP TABLE songs")
+    sqlx::query("DROP TABLE songs CASCADE")
         .execute(&t.state.db)
         .await
         .unwrap();
@@ -1520,4 +1520,138 @@ async fn admin_update_and_delete_song(db: PgPool) {
             .status,
         StatusCode::NOT_FOUND
     );
+}
+
+// ---------- Riwayat putar & beranda personal ----------
+
+#[sqlx::test]
+async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
+    let t = setup(db).await;
+    let a = t.admin().await;
+    let u1 = t.user("u1@test.com", "u1", "pass123").await;
+    let u2 = t.user("u2@test.com", "u2", "pass123").await;
+    let u3 = t.user("u3@test.com", "u3", "pass123").await;
+    let mp3 = mp3_bytes(200); // ≈5 detik
+    let mut ids = HashMap::new();
+    for (title, artist, genre) in [
+        ("A1", "X", "Pop"),
+        ("A2", "X", " Pop "),
+        ("B1", "Y", "Rock"),
+        ("B2", "Y", ""),
+        ("C1", "Z", "Jazz"),
+    ] {
+        let r = t
+            .multipart(
+                "/api/songs/upload",
+                Some(&a),
+                &[
+                    Part::text("title", title),
+                    Part::text("artist", artist),
+                    Part::text("genre", genre),
+                    Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+                ],
+            )
+            .await;
+        ids.insert(title, r.json()["id"].as_i64().unwrap());
+    }
+    let all = t.get("/api/songs", None).await.json();
+    assert_eq!(all[1]["genre"], "Pop", "genre di-trim");
+    assert_eq!(all[3]["genre"], Value::Null, "genre kosong = null");
+
+    assert_eq!(
+        t.get("/api/me/home", None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = t.call("POST", "/api/songs/999/play", Some(&u1), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // User baru tanpa riwayat & belum ada putaran sama sekali: rekomendasi = terbaru dulu.
+    let h = t.get("/api/me/home", Some(&u3)).await.json();
+    assert_eq!(h["stats"]["total_plays"], 0);
+    assert_eq!(h["sections"].as_array().unwrap().len(), 1);
+    assert_eq!(h["sections"][0]["key"], "for_you");
+    assert_eq!(h["sections"][0]["songs"][0]["title"], "C1");
+
+    let play = |tok: &str, song: &str, n: usize| {
+        let (t, tok, id) = (&t, tok.to_string(), ids[song]);
+        async move {
+            for _ in 0..n {
+                let r = t
+                    .call("POST", &format!("/api/songs/{id}/play"), Some(&tok), None)
+                    .await;
+                assert_eq!(r.json()["message"], "Play recorded");
+            }
+        }
+    };
+    play(&u1, "A1", 3).await;
+    play(&u1, "B1", 1).await;
+    play(&u2, "A1", 2).await;
+    play(&u2, "A2", 2).await;
+    play(&u2, "C1", 1).await;
+
+    let h = t.get("/api/me/home", Some(&u1)).await.json();
+    let st = &h["stats"];
+    assert_eq!(
+        (st["total_plays"].as_i64(), st["total_seconds"].as_i64()),
+        (Some(4), Some(20))
+    );
+    assert_eq!(
+        st["top_artists"],
+        json!([{"name": "X", "plays": 3}, {"name": "Y", "plays": 1}])
+    );
+    assert_eq!(
+        st["top_genres"],
+        json!([{"name": "Pop", "plays": 3}, {"name": "Rock", "plays": 1}])
+    );
+    let keys: Vec<&str> = h["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["for_you", "top", "recent", "genre_mix", "trending"]);
+    let titles = |i: usize| -> Vec<String> {
+        h["sections"][i]["songs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // A2: diputar user mirip (u2) + artis & genre favorit → paling atas; yang sudah diputar tidak muncul.
+    assert_eq!(titles(0)[0], "A2");
+    assert!(!titles(0).contains(&"A1".to_string()) && !titles(0).contains(&"B1".to_string()));
+    assert_eq!(titles(1), ["A1", "B1"]);
+    assert_eq!(titles(2), ["B1", "A1"]);
+    assert_eq!(h["sections"][3]["title"], "Mix Pop");
+    assert_eq!(titles(3), ["A2", "A1"]);
+    assert_eq!(titles(4), ["A1", "A2", "B1", "C1"]);
+
+    // User baru kini mendapat lagu populer dulu.
+    let h = t.get("/api/me/home", Some(&u3)).await.json();
+    assert_eq!(h["sections"][0]["songs"][0]["title"], "A1");
+
+    // Lagu tanpa genre (B2) dihitung untuk artis saja; jumlah seri diurutkan per nama.
+    play(&u3, "C1", 1).await;
+    play(&u3, "B2", 1).await;
+    let h = t.get("/api/me/home", Some(&u3)).await.json();
+    assert_eq!(
+        h["stats"]["top_artists"],
+        json!([{"name": "Y", "plays": 1}, {"name": "Z", "plays": 1}])
+    );
+    assert_eq!(
+        h["stats"]["top_genres"],
+        json!([{"name": "Jazz", "plays": 1}])
+    );
+
+    // Admin bisa mengubah genre.
+    let r = t
+        .call(
+            "PUT",
+            &format!("/api/admin/songs/{}", ids["B2"]),
+            Some(&a),
+            Some(json!({"genre": "Rock"})),
+        )
+        .await;
+    assert_eq!(r.json()["genre"], "Rock");
 }

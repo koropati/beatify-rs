@@ -1,4 +1,5 @@
 import 'package:dartz/dartz.dart';
+import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_song_override_entity.dart';
 import '../../domain/repositories/music_repository.dart';
@@ -22,6 +23,24 @@ class MusicRepositoryImpl implements MusicRepository {
     try {
       final remoteSongs = await remoteDataSource.getOnlineSongs();
       return Right(remoteSongs);
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, HomeFeedEntity>> getHomeFeed() async {
+    try {
+      return Right(await remoteDataSource.getHomeFeed());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, void>> recordPlay(String songId) async {
+    try {
+      return Right(await remoteDataSource.recordPlay(songId));
     } catch (e) {
       return Left(Exception(e.toString()));
     }

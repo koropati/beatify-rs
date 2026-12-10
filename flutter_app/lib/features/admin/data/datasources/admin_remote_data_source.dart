@@ -27,6 +27,7 @@ abstract class AdminRemoteDataSource {
     String? title,
     String? artist,
     String? album,
+    String? genre,
   });
   Future<void> deleteSong(int songId);
 }
@@ -144,11 +145,17 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     String? title,
     String? artist,
     String? album,
+    String? genre,
   }) async {
     try {
       final response = await dio.put(
         '/admin/songs/$songId',
-        data: {'title': ?title, 'artist': ?artist, 'album': ?album},
+        data: {
+          'title': ?title,
+          'artist': ?artist,
+          'album': ?album,
+          'genre': ?genre,
+        },
       );
       if (response.statusCode == 200) return SongModel.fromJson(response.data);
       throw Exception("Failed to update song");

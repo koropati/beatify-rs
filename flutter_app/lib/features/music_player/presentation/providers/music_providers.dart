@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../../../core/web_files/web_files.dart';
 import '../../domain/entities/album_entity.dart';
+import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_song_override_entity.dart';
 import '../../data/datasources/music_remote_data_source.dart';
@@ -98,6 +99,12 @@ final onlineSongsProvider = FutureProvider<List<SongEntity>>((ref) async {
   return result.fold((failure) => throw failure, (songs) => songs);
 });
 
+/// Beranda personal (statistik + rekomendasi) user yang sedang login.
+final homeFeedProvider = FutureProvider<HomeFeedEntity>((ref) async {
+  final result = await ref.read(musicRepositoryProvider).getHomeFeed();
+  return result.fold((e) => throw e, (feed) => feed);
+});
+
 /// Album dari lagu online (dikelompokkan dari field `album`).
 final albumsProvider = Provider<List<AlbumEntity>>(
   (ref) =>
@@ -179,6 +186,7 @@ class AudioPlayerController {
         _ref.read(queueIndexProvider.notifier).state = index;
       }
     });
+    _player.positionStream.listen(_countPlay);
     // Surface playback/streaming errors instead of failing silently.
     _player.playbackEventStream.listen(
       (_) {},
@@ -188,6 +196,33 @@ class AudioPlayerController {
             "Tidak bisa memutar lagu. Periksa koneksi internet.";
       },
     );
+  }
+
+  /// Indeks antrean yang sudah dihitung sebagai "diputar" pada putaran ini.
+  int? _countedIndex;
+
+  /// Catat riwayat putar (statistik & rekomendasi beranda) sekali per putaran,
+  /// setelah lagu didengar ≥30 detik, atau ≥ setengah durasi untuk lagu < 1 menit.
+  /// Lagu lokal tidak dikirim; gagal/offline diabaikan.
+  void _countPlay(Duration pos) {
+    final index = _player.currentIndex;
+    if (index == null) return;
+    if (pos < const Duration(seconds: 1)) {
+      if (_countedIndex == index) _countedIndex = null; // diulang dari awal
+      return;
+    }
+    if (_countedIndex == index) return;
+    final total = _player.duration ?? Duration.zero;
+    final threshold =
+        total > Duration.zero && total < const Duration(minutes: 1)
+        ? total ~/ 2
+        : const Duration(seconds: 30);
+    if (pos < threshold) return;
+    _countedIndex = index;
+    final queue = _ref.read(queueProvider);
+    if (index < queue.length && !queue[index].isLocal) {
+      _ref.read(musicRepositoryProvider).recordPlay(queue[index].id);
+    }
   }
 
   Future<AudioSource> _buildSource(SongEntity song) async {

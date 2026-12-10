@@ -97,6 +97,7 @@ class AdminRepositoryImpl implements AdminRepository {
     String? title,
     String? artist,
     String? album,
+    String? genre,
   }) async {
     try {
       return Right(
@@ -105,6 +106,7 @@ class AdminRepositoryImpl implements AdminRepository {
           title: title,
           artist: artist,
           album: album,
+          genre: genre,
         ),
       );
     } catch (e) {

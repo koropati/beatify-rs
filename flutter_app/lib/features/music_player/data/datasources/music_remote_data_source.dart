@@ -1,9 +1,13 @@
 import 'package:dio/dio.dart';
 import '../../../../core/web_files/web_files.dart';
+import '../../domain/entities/home_feed_entity.dart';
+import '../models/home_feed_model.dart';
 import '../models/song_model.dart';
 
 abstract class MusicRemoteDataSource {
   Future<List<SongModel>> getOnlineSongs();
+  Future<HomeFeedEntity> getHomeFeed();
+  Future<void> recordPlay(String songId);
   Future<SongModel> uploadSong({
     required String title,
     required String artist,
@@ -38,6 +42,15 @@ class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
       throw Exception("Error fetching online songs: $e");
     }
   }
+
+  @override
+  Future<HomeFeedEntity> getHomeFeed() async {
+    final response = await dio.get('/me/home');
+    return homeFeedFromJson(response.data);
+  }
+
+  @override
+  Future<void> recordPlay(String songId) => dio.post('/songs/$songId/play');
 
   /// File perangkat (HP) atau salinan di penyimpanan browser (web, `opfs:`).
   Future<MultipartFile> _file(String path) async {

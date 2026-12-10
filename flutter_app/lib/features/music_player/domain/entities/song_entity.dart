@@ -3,6 +3,7 @@ class SongEntity {
   final String title;
   final String artist;
   final String? album;
+  final String? genre;
   final int duration;
   final String uri; // Local path or remote URL
   final String? coverImageUrl;
@@ -14,6 +15,7 @@ class SongEntity {
     required this.title,
     required this.artist,
     this.album,
+    this.genre,
     required this.duration,
     required this.uri,
     this.coverImageUrl,

@@ -7,6 +7,7 @@ class SongModel extends SongEntity {
     required super.title,
     required super.artist,
     super.album,
+    super.genre,
     required super.duration,
     required super.uri,
     super.coverImageUrl,
@@ -19,6 +20,7 @@ class SongModel extends SongEntity {
       title: json['title'],
       artist: json['artist'],
       album: json['album'],
+      genre: json['genre'],
       duration: json['duration'],
       uri: AppConfig.fixUrl(json['file_url']),
       coverImageUrl: json['cover_image_url'] != null

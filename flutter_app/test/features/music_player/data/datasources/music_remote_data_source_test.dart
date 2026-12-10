@@ -42,6 +42,28 @@ void main() {
     if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
   });
 
+  test('getHomeFeed parses /me/home', () async {
+    when(dio.get('/me/home')).thenAnswer(
+      (_) async => _resp(200, {
+        'stats': {
+          'total_plays': 1,
+          'total_seconds': 5,
+          'top_artists': [],
+          'top_genres': [],
+        },
+        'sections': [],
+      }),
+    );
+    final feed = await ds.getHomeFeed();
+    expect(feed.stats.totalPlays, 1);
+  });
+
+  test('recordPlay posts to /songs/{id}/play', () async {
+    when(dio.post('/songs/9/play')).thenAnswer((_) async => _resp(200));
+    await ds.recordPlay('9');
+    verify(dio.post('/songs/9/play')).called(1);
+  });
+
   test('getOnlineSongs returns parsed songs on 200', () async {
     when(dio.get(any)).thenAnswer(
       (_) async => _resp(200, [

@@ -46,21 +46,27 @@ void main() {
   });
 
   test('RemoveBookFromGallery delegates to repository', () async {
-    when(repo.removeFromGallery(any)).thenAnswer((_) async => const Right(unit));
+    when(
+      repo.removeFromGallery(any),
+    ).thenAnswer((_) async => const Right(unit));
     final result = await RemoveBookFromGallery(repo).call(1);
     expect(result.isRight(), true);
     verify(repo.removeFromGallery(1)).called(1);
   });
 
   test('ToggleBookFavorite delegates to repository', () async {
-    when(repo.toggleFavorite(any, any)).thenAnswer((_) async => const Right(unit));
+    when(
+      repo.toggleFavorite(any, any),
+    ).thenAnswer((_) async => const Right(unit));
     final result = await ToggleBookFavorite(repo).call(1, true);
     expect(result.isRight(), true);
     verify(repo.toggleFavorite(1, true)).called(1);
   });
 
   test('UpdateBookProgress delegates to repository', () async {
-    when(repo.updateProgress(any, any)).thenAnswer((_) async => const Right(unit));
+    when(
+      repo.updateProgress(any, any),
+    ).thenAnswer((_) async => const Right(unit));
     final result = await UpdateBookProgress(repo).call(1, 7);
     expect(result.isRight(), true);
     verify(repo.updateProgress(1, 7)).called(1);

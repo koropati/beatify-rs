@@ -2,6 +2,7 @@
 
 pub mod auth;
 mod media;
+mod recommend;
 mod songs;
 mod users;
 
@@ -212,6 +213,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/songs", get(songs::list))
         .route("/api/songs/stream/{id}", get(songs::stream))
         .route("/api/songs/upload", post(songs::upload))
+        .route("/api/songs/{id}/play", post(recommend::record_play))
+        .route("/api/me/home", get(recommend::home))
         .route(
             "/api/playlists",
             get(songs::playlists).post(songs::create_playlist),

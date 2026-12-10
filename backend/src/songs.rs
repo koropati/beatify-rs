@@ -11,13 +11,14 @@ use crate::{
     ApiError, ApiResult, AppState, JsonIn, Message, auth::CurrentUser, err, media, message,
 };
 
-#[derive(FromRow)]
+#[derive(FromRow, Clone)]
 pub struct Song {
-    id: i64,
+    pub id: i64,
     title: String,
-    artist: String,
+    pub artist: String,
     album: Option<String>,
-    duration: i64,
+    pub genre: Option<String>,
+    pub duration: i64,
     file_path: String,
     cover_image_path: Option<String>,
     owner_id: Option<i64>,
@@ -29,6 +30,7 @@ pub struct SongOut {
     title: String,
     artist: String,
     album: Option<String>,
+    genre: Option<String>,
     duration: i64,
     file_url: String,
     cover_image_url: Option<String>,
@@ -36,7 +38,7 @@ pub struct SongOut {
 }
 
 impl AppState {
-    fn song_out(&self, s: Song) -> SongOut {
+    pub fn song_out(&self, s: Song) -> SongOut {
         SongOut {
             file_url: format!("{}/api/songs/stream/{}", self.cfg.base_url, s.id),
             cover_image_url: s.cover_image_path.as_deref().map(|c| self.media_url(c)),
@@ -44,6 +46,7 @@ impl AppState {
             title: s.title,
             artist: s.artist,
             album: s.album,
+            genre: s.genre,
             duration: s.duration,
             owner_id: s.owner_id,
         }
@@ -58,7 +61,7 @@ fn song_not_found() -> ApiError {
     err(StatusCode::NOT_FOUND, "Song not found")
 }
 
-async fn find_song(s: &AppState, id: i64) -> ApiResult<Song> {
+pub async fn find_song(s: &AppState, id: i64) -> ApiResult<Song> {
     sqlx::query_as("SELECT * FROM songs WHERE id = $1")
         .bind(id)
         .fetch_optional(&s.db)
@@ -105,6 +108,12 @@ pub async fn upload(
     let title = media::text(media::required(&mut parts, "title")?)?;
     let artist = media::text(media::required(&mut parts, "artist")?)?;
     let album = parts.remove("album").map(media::text).transpose()?;
+    let genre = parts
+        .remove("genre")
+        .map(media::text)
+        .transpose()?
+        .map(|g| g.trim().to_string())
+        .filter(|g| !g.is_empty());
     let audio = media::required(&mut parts, "audio_file")?;
     let ext = audio
         .file_name
@@ -150,12 +159,13 @@ pub async fn upload(
     .map_err(|m| err(StatusCode::BAD_REQUEST, m))?;
 
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO songs (title, artist, album, duration, file_path, cover_image_path, owner_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        "INSERT INTO songs (title, artist, album, genre, duration, file_path, cover_image_path, owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
     )
     .bind(title)
     .bind(artist)
     .bind(album)
+    .bind(genre)
     .bind(duration)
     .bind(audio_name)
     .bind(cover_name)
@@ -301,6 +311,7 @@ pub struct AdminUpdateSong {
     title: Option<String>,
     artist: Option<String>,
     album: Option<String>,
+    genre: Option<String>,
 }
 
 pub async fn admin_update(
@@ -312,11 +323,13 @@ pub async fn admin_update(
     admin.require_admin()?;
     find_song(&s, id).await?;
     sqlx::query(
-        "UPDATE songs SET title = COALESCE($1, title), artist = COALESCE($2, artist), album = COALESCE($3, album) WHERE id = $4",
+        "UPDATE songs SET title = COALESCE($1, title), artist = COALESCE($2, artist), album = COALESCE($3, album),
+         genre = COALESCE($4, genre) WHERE id = $5",
     )
     .bind(req.title)
     .bind(req.artist)
     .bind(req.album)
+    .bind(req.genre)
     .bind(id)
     .execute(&s.db)
     .await?;

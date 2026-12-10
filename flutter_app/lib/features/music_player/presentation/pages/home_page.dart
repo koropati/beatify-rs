@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/music_providers.dart';
@@ -14,6 +15,8 @@ import '../../../reading_book/presentation/pages/reading_book_page.dart';
 import '../../../admin/presentation/pages/admin_dashboard_page.dart';
 import '../../../auth/presentation/pages/profile_page.dart';
 import '../../domain/entities/album_entity.dart';
+import '../../domain/entities/home_feed_entity.dart';
+import '../../domain/entities/song_entity.dart';
 import '../../../../core/widgets/max_width.dart';
 import '../../../../core/theme/app_theme.dart';
 
@@ -60,24 +63,24 @@ class _HomePageState extends ConsumerState<HomePage> {
             showAdmin: showAdmin && !wide,
           ),
         ),
-        (
-          icon: Icons.library_music_outlined,
-          selected: Icons.library_music_rounded,
-          label: 'Library',
-          page: const LibraryPage(),
-        ),
+      (
+        icon: Icons.library_music_outlined,
+        selected: Icons.library_music_rounded,
+        label: 'Library',
+        page: const LibraryPage(),
+      ),
       (
         icon: Icons.queue_music_outlined,
         selected: Icons.queue_music_rounded,
         label: 'Playlist',
         page: const PlaylistsPage(),
       ),
-        (
-          icon: Icons.menu_book_outlined,
-          selected: Icons.menu_book_rounded,
-          label: 'Baca',
-          page: const ReadingBookPage(),
-        ),
+      (
+        icon: Icons.menu_book_outlined,
+        selected: Icons.menu_book_rounded,
+        label: 'Baca',
+        page: const ReadingBookPage(),
+      ),
       if (showAdmin && wide)
         (
           icon: Icons.group_outlined,
@@ -98,7 +101,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (index < 0) {
       index = max(0, dests.indexWhere((d) => d.label == 'Library'));
     }
-    void select(int i) => setState(() => _selected = dests[i].label);
+    void select(int i) {
+      // Kembali ke Home → muat ulang rekomendasi dari riwayat putar terbaru.
+      if (dests[i].label == 'Home') ref.invalidate(homeFeedProvider);
+      setState(() => _selected = dests[i].label);
+    }
 
     final content = Column(
       children: [
@@ -201,7 +208,11 @@ class _HomeContent extends ConsumerWidget {
     final pad = width >= Breakpoints.tablet ? 32.0 : 16.0;
 
     return RefreshIndicator(
-      onRefresh: () => ref.refresh(onlineSongsProvider.future),
+      onRefresh: () async {
+        ref.invalidate(homeFeedProvider);
+        ref.invalidate(onlineSongsProvider);
+        await ref.read(onlineSongsProvider.future);
+      },
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -257,6 +268,25 @@ class _HomeContent extends ConsumerWidget {
               ),
             ),
           ),
+          ...?ref
+              .watch(homeFeedProvider)
+              .whenOrNull(
+                data: (feed) => [
+                  if (feed.stats.totalPlays > 0)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(pad, 16, pad, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: _StatsCard(stats: feed.stats),
+                      ),
+                    ),
+                  for (final section in feed.sections) ...[
+                    _SectionHeader(title: section.title, pad: pad),
+                    SliverToBoxAdapter(
+                      child: _SongCarousel(songs: section.songs, pad: pad),
+                    ),
+                  ],
+                ],
+              ),
           ...songsAsync.when(
             data: (songs) => songs.isEmpty
                 ? [
@@ -369,6 +399,166 @@ class _SectionHeader extends StatelessWidget {
             ),
             ?trailing,
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Statistik dengar user: total putar, waktu dengar, artis & genre favorit.
+class _StatsCard extends StatelessWidget {
+  const _StatsCard({required this.stats});
+  final ListeningStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes = (stats.totalSeconds / 60).round();
+    Widget figure(IconData icon, String value, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: AppColors.accent, size: 28),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(label, style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+      ],
+    );
+    Widget chips(String label, List<NamedCount> items) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12)),
+        for (final n in items.take(3))
+          Chip(
+            visualDensity: VisualDensity.compact,
+            label: Text('${n.name} · ${n.plays}×'),
+          ),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.accent.withValues(alpha: 0.16), AppColors.surface],
+        ),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Statistik dengarmu',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 32,
+            runSpacing: 16,
+            children: [
+              figure(
+                Icons.play_circle_outline_rounded,
+                '${stats.totalPlays}',
+                'kali diputar',
+              ),
+              figure(Icons.timer_outlined, '$minutes', 'menit didengar'),
+            ],
+          ),
+          if (stats.topArtists.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            chips('Artis favorit', stats.topArtists),
+          ],
+          if (stats.topGenres.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            chips('Genre favorit', stats.topGenres),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Deretan lagu horizontal (bisa digeser dengan sentuh maupun mouse).
+class _SongCarousel extends ConsumerWidget {
+  const _SongCarousel({required this.songs, required this.pad});
+  final List<SongEntity> songs;
+  final double pad;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentId = ref.watch(currentSongProvider)?.id;
+    return SizedBox(
+      height: 214,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(
+          context,
+        ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          itemCount: songs.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, i) {
+            final song = songs[i];
+            final playing = song.id == currentId;
+            return SizedBox(
+              width: 150,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  hoverColor: AppColors.surfaceHigh,
+                  onTap: () => ref
+                      .read(audioPlayerControllerProvider)
+                      .playQueue(songs, i),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SongCover(
+                          url: song.coverImageUrl,
+                          size: 138,
+                          radius: 10,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: playing ? AppColors.accent : AppColors.text,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          song.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

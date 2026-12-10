@@ -1,0 +1,265 @@
+//! Riwayat putar, statistik, dan beranda personal per user.
+//!
+//! Rekomendasi = gabungan tiga sinyal (semua dinormalisasi ke 0..1):
+//! - collaborative filtering berbasis user: kemiripan cosine antar-user atas bobot
+//!   ln(1 + jumlah putar); lagu yang sering diputar user mirip mendapat skor tinggi,
+//! - afinitas konten: seberapa sering user memutar artis/genre lagu tersebut,
+//! - popularitas global.
+//!
+//! User baru (belum ada riwayat) otomatis mendapat lagu populer lalu terbaru.
+
+use std::collections::HashMap;
+
+use axum::{
+    Json,
+    extract::{Path, State},
+};
+use serde::Serialize;
+
+use crate::{
+    ApiResult, AppState, Message,
+    auth::{CurrentUser, now},
+    message,
+    songs::{Song, SongOut, find_song},
+};
+
+const W_CF: f64 = 0.4;
+const W_CONTENT: f64 = 0.45;
+const W_POP: f64 = 0.15;
+const SECTION_SIZE: usize = 12;
+const WEEK: i64 = 7 * 24 * 3600;
+
+pub async fn record_play(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Message>> {
+    find_song(&s, id).await?;
+    sqlx::query("INSERT INTO plays (user_id, song_id, played_at) VALUES ($1, $2, $3)")
+        .bind(u.id)
+        .bind(id)
+        .bind(now())
+        .execute(&s.db)
+        .await?;
+    Ok(message("Play recorded"))
+}
+
+#[derive(Serialize)]
+pub struct Named {
+    name: String,
+    plays: i64,
+}
+
+#[derive(Serialize)]
+pub struct Stats {
+    total_plays: i64,
+    total_seconds: i64,
+    top_artists: Vec<Named>,
+    top_genres: Vec<Named>,
+}
+
+#[derive(Serialize)]
+pub struct Section {
+    key: &'static str,
+    title: String,
+    songs: Vec<SongOut>,
+}
+
+#[derive(Serialize)]
+pub struct Home {
+    stats: Stats,
+    sections: Vec<Section>,
+}
+
+type Weights = HashMap<i64, f64>;
+
+fn weight(count: i64) -> f64 {
+    (1.0 + count as f64).ln()
+}
+
+fn norm(v: &Weights) -> f64 {
+    v.values().map(|w| w * w).sum::<f64>().sqrt()
+}
+
+/// Bagi setiap nilai dengan nilai terbesar (0..1); peta kosong/nol tetap nol.
+fn normalized(m: HashMap<i64, f64>) -> HashMap<i64, f64> {
+    let max = m.values().cloned().fold(0.0, f64::max);
+    m.into_iter()
+        .map(|(k, v)| (k, if max > 0.0 { v / max } else { 0.0 }))
+        .collect()
+}
+
+fn genre_of(s: &Song) -> Option<&str> {
+    s.genre.as_deref().map(str::trim).filter(|g| !g.is_empty())
+}
+
+/// Jumlah putar per kunci (artis/genre), terurut menurun lalu nama.
+fn tally<'a>(items: impl Iterator<Item = (&'a str, i64)>) -> Vec<Named> {
+    let mut m: HashMap<&str, i64> = HashMap::new();
+    for (k, c) in items {
+        *m.entry(k).or_default() += c;
+    }
+    let mut v: Vec<Named> = m
+        .into_iter()
+        .map(|(name, plays)| Named {
+            name: name.to_string(),
+            plays,
+        })
+        .collect();
+    v.sort_by(|a, b| b.plays.cmp(&a.plays).then_with(|| a.name.cmp(&b.name)));
+    v
+}
+
+/// ID lagu rekomendasi untuk [me] (belum pernah ia putar), skor tertinggi dulu.
+fn recommend(me: i64, counts: &[(i64, i64, i64)], songs: &HashMap<i64, Song>) -> Vec<i64> {
+    let mut users: HashMap<i64, Weights> = HashMap::new();
+    let mut pop: HashMap<i64, f64> = HashMap::new();
+    for &(user, song, c) in counts {
+        users.entry(user).or_default().insert(song, weight(c));
+        *pop.entry(song).or_default() += weight(c);
+    }
+    let mine = users.remove(&me).unwrap_or_default();
+    let my_norm = norm(&mine);
+
+    // Collaborative filtering: Σ sim(me, v) · bobot relatif v (0..1) atas lagu yang
+    // belum saya putar. Tidak dinormalisasi ke maksimum supaya kemiripan lemah
+    // tetap bernilai kecil (dibatasi 1).
+    let mut cf: HashMap<i64, f64> = HashMap::new();
+    for theirs in users.values() {
+        let dot: f64 = mine
+            .iter()
+            .filter_map(|(s, w)| theirs.get(s).map(|t| w * t))
+            .sum();
+        if dot == 0.0 {
+            continue;
+        }
+        let sim = dot / (my_norm * norm(theirs));
+        let max = theirs.values().cloned().fold(0.0, f64::max);
+        for (s, w) in theirs {
+            if !mine.contains_key(s) {
+                *cf.entry(*s).or_default() += sim * w / max;
+            }
+        }
+    }
+    let pop = normalized(pop);
+
+    // Afinitas artis & genre: porsi bobot putar user untuk artis/genre itu.
+    let total: f64 = mine.values().sum();
+    let mut artist_aff: HashMap<&str, f64> = HashMap::new();
+    let mut genre_aff: HashMap<&str, f64> = HashMap::new();
+    for (song, w) in mine
+        .iter()
+        .filter_map(|(s, w)| Some((songs.get(s)?, w / total)))
+    {
+        *artist_aff.entry(&song.artist).or_default() += w;
+        if let Some(g) = genre_of(song) {
+            *genre_aff.entry(g).or_default() += w;
+        }
+    }
+
+    let mut scored: Vec<(f64, i64)> = songs
+        .values()
+        .filter(|s| !mine.contains_key(&s.id))
+        .map(|s| {
+            let content = 0.6 * artist_aff.get(s.artist.as_str()).unwrap_or(&0.0)
+                + 0.4 * genre_of(s).and_then(|g| genre_aff.get(g)).unwrap_or(&0.0);
+            let score = W_CF * cf.get(&s.id).unwrap_or(&0.0).min(1.0)
+                + W_CONTENT * content
+                + W_POP * pop.get(&s.id).unwrap_or(&0.0);
+            (score, s.id)
+        })
+        .collect();
+    // Skor sama (mis. user baru tanpa data) → lagu terbaru dulu.
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
+    scored.into_iter().map(|(_, id)| id).collect()
+}
+
+// ponytail: semua riwayat putar dimuat ke memori per request; cukup untuk server
+// rumahan. Bila data besar, hitung matriks kemiripan berkala dan simpan di tabel.
+pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> ApiResult<Json<Home>> {
+    let songs: HashMap<i64, Song> = sqlx::query_as::<_, Song>("SELECT * FROM songs")
+        .fetch_all(&s.db)
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s))
+        .collect();
+    let counts: Vec<(i64, i64, i64)> =
+        sqlx::query_as("SELECT user_id, song_id, COUNT(*) FROM plays GROUP BY user_id, song_id")
+            .fetch_all(&s.db)
+            .await?;
+    let recent: Vec<i64> = sqlx::query_scalar(
+        "SELECT song_id FROM plays WHERE user_id = $1 GROUP BY song_id ORDER BY MAX(id) DESC LIMIT $2",
+    )
+    .bind(u.id)
+    .bind(SECTION_SIZE as i64)
+    .fetch_all(&s.db)
+    .await?;
+    let trending: Vec<i64> = sqlx::query_scalar(
+        "SELECT song_id FROM plays WHERE played_at > $1 GROUP BY song_id ORDER BY COUNT(*) DESC, song_id LIMIT $2",
+    )
+    .bind(now() - WEEK)
+    .bind(SECTION_SIZE as i64)
+    .fetch_all(&s.db)
+    .await?;
+
+    let mut mine: Vec<(i64, i64)> = counts
+        .iter()
+        .filter(|(user, ..)| *user == u.id)
+        .map(|&(_, song, c)| (song, c))
+        .collect();
+    mine.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let played = || {
+        mine.iter()
+            .filter_map(|(id, c)| songs.get(id).map(|s| (s, *c)))
+    };
+    let stats = Stats {
+        total_plays: mine.iter().map(|(_, c)| c).sum(),
+        total_seconds: played().map(|(s, c)| s.duration * c).sum(),
+        top_artists: tally(played().map(|(s, c)| (s.artist.as_str(), c))),
+        top_genres: tally(played().filter_map(|(s, c)| genre_of(s).map(|g| (g, c)))),
+    };
+
+    let out = |ids: &mut dyn Iterator<Item = i64>| -> Vec<SongOut> {
+        ids.filter_map(|id| songs.get(&id))
+            .take(SECTION_SIZE)
+            .map(|song| s.song_out(song.clone()))
+            .collect()
+    };
+    let mut sections = vec![
+        Section {
+            key: "for_you",
+            title: "Rekomendasi untukmu".into(),
+            songs: out(&mut recommend(u.id, &counts, &songs).into_iter()),
+        },
+        Section {
+            key: "top",
+            title: "Sering kamu putar".into(),
+            songs: out(&mut mine.iter().map(|(id, _)| *id)),
+        },
+        Section {
+            key: "recent",
+            title: "Baru saja diputar".into(),
+            songs: out(&mut recent.into_iter()),
+        },
+    ];
+    if let Some(genre) = stats.top_genres.first() {
+        let mut ids: Vec<i64> = songs
+            .values()
+            .filter(|s| genre_of(s) == Some(genre.name.as_str()))
+            .map(|s| s.id)
+            .collect();
+        ids.sort_unstable_by(|a, b| b.cmp(a));
+        sections.push(Section {
+            key: "genre_mix",
+            title: format!("Mix {}", genre.name),
+            songs: out(&mut ids.into_iter()),
+        });
+    }
+    sections.push(Section {
+        key: "trending",
+        title: "Populer minggu ini".into(),
+        songs: out(&mut trending.into_iter()),
+    });
+    sections.retain(|sec| !sec.songs.is_empty());
+    Ok(Json(Home { stats, sections }))
+}

@@ -33,6 +33,7 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
   // Dimiliki Autocomplete; disimpan untuk membaca nilainya saat upload.
   TextEditingController? _artist;
   final _album = TextEditingController();
+  final _genre = TextEditingController();
   final _tracks = <_Track>[];
   PlatformFile? _cover;
   bool _uploading = false;
@@ -40,6 +41,7 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
   @override
   void dispose() {
     _album.dispose();
+    _genre.dispose();
     for (final t in _tracks) {
       t.title.dispose();
     }
@@ -132,6 +134,7 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
           'title': t.title.text.trim(),
           'artist': artist,
           if (_album.text.trim().isNotEmpty) 'album': _album.text.trim(),
+          if (_genre.text.trim().isNotEmpty) 'genre': _genre.text.trim(),
           'audio_file': await _multipart(t.file),
           if (_cover != null) 'cover_image': await _multipart(_cover!),
         });
@@ -214,6 +217,16 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
               ),
             );
           },
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _genre,
+          enabled: !_uploading,
+          decoration: const InputDecoration(
+            labelText: 'Genre (opsional)',
+            helperText: 'Mis. Pop, Rock, Dangdut — dipakai untuk rekomendasi',
+            prefixIcon: Icon(Icons.category_outlined),
+          ),
         ),
       ],
     );

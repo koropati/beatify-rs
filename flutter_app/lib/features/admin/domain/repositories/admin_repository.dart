@@ -26,6 +26,7 @@ abstract class AdminRepository {
     String? title,
     String? artist,
     String? album,
+    String? genre,
   });
   Future<Either<Exception, void>> deleteSong(int songId);
 }

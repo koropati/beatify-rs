@@ -5,6 +5,7 @@ import 'package:flutter_app/features/music_player/data/models/local_song_overrid
 import 'package:flutter_app/features/music_player/data/repositories/music_repository_impl.dart';
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart';
 import '../../../../mocks.mocks.dart';
+import 'package:flutter_app/features/music_player/domain/entities/home_feed_entity.dart';
 
 void main() {
   late MockMusicRemoteDataSource mockRemote;
@@ -46,6 +47,32 @@ void main() {
     );
     // Default: no overrides unless a test states otherwise.
     when(mockOverride.getAll()).thenAnswer((_) async => []);
+  });
+
+  group('home feed & plays', () {
+    const feed = HomeFeedEntity(
+      stats: ListeningStats(
+        totalPlays: 0,
+        totalSeconds: 0,
+        topArtists: [],
+        topGenres: [],
+      ),
+      sections: [],
+    );
+
+    test('getHomeFeed Right / Left', () async {
+      when(mockRemote.getHomeFeed()).thenAnswer((_) async => feed);
+      expect((await repository.getHomeFeed()).isRight(), true);
+      when(mockRemote.getHomeFeed()).thenThrow(Exception('x'));
+      expect((await repository.getHomeFeed()).isLeft(), true);
+    });
+
+    test('recordPlay Right / Left', () async {
+      when(mockRemote.recordPlay('1')).thenAnswer((_) async {});
+      expect((await repository.recordPlay('1')).isRight(), true);
+      when(mockRemote.recordPlay('1')).thenThrow(Exception('x'));
+      expect((await repository.recordPlay('1')).isLeft(), true);
+    });
   });
 
   group('getOnlineSongs', () {

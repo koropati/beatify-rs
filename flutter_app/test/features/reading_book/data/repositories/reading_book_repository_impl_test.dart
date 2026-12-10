@@ -18,16 +18,18 @@ void main() {
   });
 
   BookModel book({String title = 'A', String path = '/a.pdf'}) => BookModel(
-        id: 1,
-        filePath: path,
-        title: title,
-        addedAt: DateTime.fromMillisecondsSinceEpoch(0),
-      );
+    id: 1,
+    filePath: path,
+    title: title,
+    addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+  );
 
   group('scanDevicePdfs', () {
     test('returns Right(list) on success', () async {
       when(fileSource.scanPdfs()).thenAnswer(
-        (_) async => [const BookFileModel(path: '/a.pdf', name: 'a.pdf', sizeBytes: 1)],
+        (_) async => [
+          const BookFileModel(path: '/a.pdf', name: 'a.pdf', sizeBytes: 1),
+        ],
       );
 
       final result = await repo.scanDevicePdfs();
@@ -59,42 +61,72 @@ void main() {
 
   group('addToGallery', () {
     test('strips .pdf extension to derive title', () async {
-      when(librarySource.add(filePath: anyNamed('filePath'), title: anyNamed('title')))
-          .thenAnswer((_) async => book(title: 'My Novel'));
+      when(
+        librarySource.add(
+          filePath: anyNamed('filePath'),
+          title: anyNamed('title'),
+        ),
+      ).thenAnswer((_) async => book(title: 'My Novel'));
 
       final result = await repo.addToGallery(
-        const BookFileEntity(path: '/x/My Novel.pdf', name: 'My Novel.pdf', sizeBytes: 1),
+        const BookFileEntity(
+          path: '/x/My Novel.pdf',
+          name: 'My Novel.pdf',
+          sizeBytes: 1,
+        ),
       );
 
       expect(result.isRight(), true);
-      verify(librarySource.add(filePath: '/x/My Novel.pdf', title: 'My Novel')).called(1);
+      verify(
+        librarySource.add(filePath: '/x/My Novel.pdf', title: 'My Novel'),
+      ).called(1);
     });
 
     test('handles uppercase .PDF and trims whitespace', () async {
-      when(librarySource.add(filePath: anyNamed('filePath'), title: anyNamed('title')))
-          .thenAnswer((_) async => book());
+      when(
+        librarySource.add(
+          filePath: anyNamed('filePath'),
+          title: anyNamed('title'),
+        ),
+      ).thenAnswer((_) async => book());
 
       await repo.addToGallery(
-        const BookFileEntity(path: '/x/  Doc .PDF', name: '  Doc .PDF', sizeBytes: 1),
+        const BookFileEntity(
+          path: '/x/  Doc .PDF',
+          name: '  Doc .PDF',
+          sizeBytes: 1,
+        ),
       );
 
-      verify(librarySource.add(filePath: '/x/  Doc .PDF', title: 'Doc')).called(1);
+      verify(
+        librarySource.add(filePath: '/x/  Doc .PDF', title: 'Doc'),
+      ).called(1);
     });
 
     test('keeps name as title when no .pdf extension', () async {
-      when(librarySource.add(filePath: anyNamed('filePath'), title: anyNamed('title')))
-          .thenAnswer((_) async => book());
+      when(
+        librarySource.add(
+          filePath: anyNamed('filePath'),
+          title: anyNamed('title'),
+        ),
+      ).thenAnswer((_) async => book());
 
       await repo.addToGallery(
         const BookFileEntity(path: '/x/readme', name: 'readme', sizeBytes: 1),
       );
 
-      verify(librarySource.add(filePath: '/x/readme', title: 'readme')).called(1);
+      verify(
+        librarySource.add(filePath: '/x/readme', title: 'readme'),
+      ).called(1);
     });
 
     test('returns Left on error', () async {
-      when(librarySource.add(filePath: anyNamed('filePath'), title: anyNamed('title')))
-          .thenThrow(Exception('insert'));
+      when(
+        librarySource.add(
+          filePath: anyNamed('filePath'),
+          title: anyNamed('title'),
+        ),
+      ).thenThrow(Exception('insert'));
 
       final result = await repo.addToGallery(
         const BookFileEntity(path: '/a.pdf', name: 'a.pdf', sizeBytes: 1),

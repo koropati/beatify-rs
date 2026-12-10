@@ -9,6 +9,7 @@ void main() {
         'title': 'Bohemian Rhapsody',
         'artist': 'Queen',
         'album': 'A Night at the Opera',
+        'genre': 'Rock',
         'duration': 354,
         'file_url': 'http://localhost:8000/api/songs/stream/1',
         'cover_image_url': 'http://localhost:8000/api/image/cover.jpg',
@@ -20,6 +21,7 @@ void main() {
       expect(model.title, 'Bohemian Rhapsody');
       expect(model.artist, 'Queen');
       expect(model.album, 'A Night at the Opera');
+      expect(model.genre, 'Rock');
       expect(model.duration, 354);
       // fixUrl rewrites localhost origin to the production origin.
       expect(
