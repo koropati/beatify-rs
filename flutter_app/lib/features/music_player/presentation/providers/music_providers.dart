@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:dartz/dartz.dart' show Either;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,11 +106,91 @@ final homeFeedProvider = FutureProvider<HomeFeedEntity>((ref) async {
   return result.fold((e) => throw e, (feed) => feed);
 });
 
-/// Album dari lagu online (dikelompokkan dari field `album`).
-final albumsProvider = Provider<List<AlbumEntity>>(
-  (ref) =>
-      AlbumEntity.group(ref.watch(onlineSongsProvider).valueOrNull ?? const []),
-);
+/// Daftar ber-halaman: memuat [pageSize] item pertama saat dibuat, berikutnya
+/// lewat [PagedNotifier.loadMore] (mis. saat digulir mendekati akhir).
+class Paged<T> {
+  final List<T> items;
+  final bool hasMore;
+  final bool loading;
+  final Exception? error;
+
+  const Paged({
+    this.items = const [],
+    this.hasMore = true,
+    this.loading = false,
+    this.error,
+  });
+}
+
+class PagedNotifier<T> extends StateNotifier<Paged<T>> {
+  PagedNotifier(this._fetch, {this.pageSize = 30}) : super(Paged<T>()) {
+    loadMore();
+  }
+
+  final Future<Either<Exception, List<T>>> Function(int skip, int limit) _fetch;
+  final int pageSize;
+
+  Future<void> loadMore() async {
+    if (state.loading || !state.hasMore) return;
+    final items = state.items;
+    state = Paged(items: items, loading: true);
+    final result = await _fetch(items.length, pageSize);
+    if (!mounted) return;
+    state = result.fold(
+      (e) => Paged(items: items, error: e),
+      (page) =>
+          Paged(items: [...items, ...page], hasMore: page.length == pageSize),
+    );
+  }
+}
+
+/// Lagu online ber-halaman; [query] kosong = semua lagu (Home), selain itu hasil cari.
+final songsPageProvider = StateNotifierProvider.autoDispose
+    .family<PagedNotifier<SongEntity>, Paged<SongEntity>, String>((ref, query) {
+      if (query.isEmpty) ref.keepAlive();
+      final repo = ref.read(musicRepositoryProvider);
+      return PagedNotifier(
+        (skip, limit) =>
+            repo.getSongsPage(skip: skip, limit: limit, query: query),
+      );
+    });
+
+/// Album ber-halaman; [query] kosong = semua album.
+final albumsPageProvider = StateNotifierProvider.autoDispose
+    .family<PagedNotifier<AlbumEntity>, Paged<AlbumEntity>, String>((
+      ref,
+      query,
+    ) {
+      if (query.isEmpty) ref.keepAlive();
+      final repo = ref.read(musicRepositoryProvider);
+      return PagedNotifier(
+        (skip, limit) =>
+            repo.getAlbumsPage(skip: skip, limit: limit, query: query),
+        pageSize: 24,
+      );
+    });
+
+/// Semua lagu dalam satu album (urut sesuai unggahan).
+final albumSongsProvider = FutureProvider.autoDispose
+    .family<List<SongEntity>, String>((ref, name) async {
+      final result = await ref
+          .read(musicRepositoryProvider)
+          .getAlbumSongs(name);
+      return result.fold((e) => throw e, (songs) => songs);
+    });
+
+/// Muat ulang daftar lagu & album setelah upload/edit/hapus.
+/// Dipanggil dengan `refreshCatalog(ref.invalidate)`.
+void refreshCatalog(void Function(ProviderOrFamily) invalidate) {
+  for (final p in <ProviderOrFamily>[
+    onlineSongsProvider,
+    songsPageProvider,
+    albumsPageProvider,
+    albumSongsProvider,
+  ]) {
+    invalidate(p);
+  }
+}
 
 final localSongsProvider = FutureProvider<List<SongEntity>>((ref) async {
   final result = await ref.read(getLocalSongsUseCaseProvider).execute();

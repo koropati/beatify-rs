@@ -18,6 +18,8 @@ class AlbumPage extends ConsumerWidget {
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
     final minutes = (album.totalSeconds / 60).round();
     final controller = ref.read(audioPlayerControllerProvider);
+    final songsAsync = ref.watch(albumSongsProvider(album.name));
+    final songs = songsAsync.valueOrNull ?? const [];
 
     final info = Column(
       crossAxisAlignment: wide
@@ -41,7 +43,7 @@ class AlbumPage extends ConsumerWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          '${album.artist} · ${album.songs.length} lagu · $minutes menit',
+          '${album.artist} · ${album.songCount} lagu · $minutes menit',
           textAlign: wide ? TextAlign.start : TextAlign.center,
           style: const TextStyle(color: AppColors.textMuted),
         ),
@@ -52,18 +54,24 @@ class AlbumPage extends ConsumerWidget {
           alignment: WrapAlignment.center,
           children: [
             FilledButton.icon(
-              onPressed: () => controller.playQueue(album.songs, 0),
+              onPressed: songs.isEmpty
+                  ? null
+                  : () => controller.playQueue(songs, 0),
               icon: const Icon(Icons.play_arrow_rounded),
               label: const Text('Putar'),
             ),
             OutlinedButton.icon(
-              onPressed: () {
-                if (!ref.read(shuffleModeProvider)) controller.toggleShuffle();
-                controller.playQueue(
-                  album.songs,
-                  Random().nextInt(album.songs.length),
-                );
-              },
+              onPressed: songs.isEmpty
+                  ? null
+                  : () {
+                      if (!ref.read(shuffleModeProvider)) {
+                        controller.toggleShuffle();
+                      }
+                      controller.playQueue(
+                        songs,
+                        Random().nextInt(songs.length),
+                      );
+                    },
               icon: const Icon(Icons.shuffle_rounded),
               label: const Text('Acak'),
             ),
@@ -102,8 +110,28 @@ class AlbumPage extends ConsumerWidget {
               info,
             ],
             const SizedBox(height: 28),
-            for (final (i, s) in album.songs.indexed)
-              SongTile(song: s, queue: album.songs, index: i),
+            ...songsAsync.when(
+              data: (songs) => [
+                for (final (i, s) in songs.indexed)
+                  SongTile(song: s, queue: songs, index: i),
+              ],
+              loading: () => const [
+                Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ],
+              error: (_, _) => [
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        ref.invalidate(albumSongsProvider(album.name)),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Gagal memuat lagu. Coba lagi'),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

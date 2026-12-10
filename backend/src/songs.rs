@@ -73,15 +73,116 @@ pub async fn find_song(s: &AppState, id: i64) -> ApiResult<Song> {
 pub struct Page {
     skip: Option<i64>,
     limit: Option<i64>,
+    /// Kata kunci pencarian (judul, artis, album, genre; tanpa beda huruf besar/kecil).
+    q: Option<String>,
+}
+
+impl Page {
+    fn limit(&self) -> i64 {
+        self.limit.unwrap_or(100).clamp(1, 200)
+    }
+    fn skip(&self) -> i64 {
+        self.skip.unwrap_or(0).max(0)
+    }
+    fn q(&self) -> Option<String> {
+        self.q
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(str::to_lowercase)
+    }
+}
+
+/// Cocok bila kolom mengandung $1 (strpos: tanpa wildcard LIKE dari input user).
+macro_rules! match_q {
+    () => {
+        "($1::text IS NULL OR strpos(lower(title), $1) > 0 OR strpos(lower(artist), $1) > 0
+         OR strpos(lower(coalesce(album, '')), $1) > 0 OR strpos(lower(coalesce(genre, '')), $1) > 0)"
+    };
 }
 
 pub async fn list(
     State(s): State<AppState>,
     Query(p): Query<Page>,
 ) -> ApiResult<Json<Vec<SongOut>>> {
-    let songs = sqlx::query_as("SELECT * FROM songs ORDER BY id LIMIT $1 OFFSET $2")
-        .bind(p.limit.unwrap_or(100))
-        .bind(p.skip.unwrap_or(0))
+    let songs = sqlx::query_as(concat!(
+        "SELECT * FROM songs WHERE ",
+        match_q!(),
+        " ORDER BY id LIMIT $2 OFFSET $3"
+    ))
+    .bind(p.q())
+    .bind(p.limit())
+    .bind(p.skip())
+    .fetch_all(&s.db)
+    .await?;
+    Ok(s.songs_out(songs))
+}
+
+#[derive(FromRow)]
+struct AlbumRow {
+    name: String,
+    artist: String,
+    song_count: i64,
+    total_seconds: i64,
+    cover: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct AlbumOut {
+    name: String,
+    artist: String,
+    song_count: i64,
+    total_seconds: i64,
+    cover_image_url: Option<String>,
+}
+
+/// Album = lagu dengan nama album sama (di-trim), urut sesuai lagu pertamanya.
+/// Album ikut hasil pencarian bila salah satu lagunya cocok; jumlah lagu, durasi,
+/// dan cover tetap dihitung dari seluruh album.
+pub async fn albums(
+    State(s): State<AppState>,
+    Query(p): Query<Page>,
+) -> ApiResult<Json<Vec<AlbumOut>>> {
+    let rows: Vec<AlbumRow> = sqlx::query_as(concat!(
+        "SELECT trim(album) AS name,
+                CASE WHEN COUNT(DISTINCT artist) = 1 THEN MIN(artist) ELSE 'Various Artists' END AS artist,
+                COUNT(*) AS song_count,
+                SUM(duration)::BIGINT AS total_seconds,
+                (array_agg(cover_image_path ORDER BY id) FILTER (WHERE cover_image_path IS NOT NULL))[1] AS cover
+         FROM songs WHERE trim(coalesce(album, '')) <> ''
+         GROUP BY trim(album) HAVING bool_or(",
+        match_q!(),
+        ") ORDER BY MIN(id) LIMIT $2 OFFSET $3"
+    ))
+    .bind(p.q())
+    .bind(p.limit())
+    .bind(p.skip())
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| AlbumOut {
+                cover_image_url: r.cover.as_deref().map(|c| s.media_url(c)),
+                name: r.name,
+                artist: r.artist,
+                song_count: r.song_count,
+                total_seconds: r.total_seconds,
+            })
+            .collect(),
+    ))
+}
+
+#[derive(Deserialize)]
+pub struct AlbumName {
+    name: String,
+}
+
+pub async fn album_songs(
+    State(s): State<AppState>,
+    Query(a): Query<AlbumName>,
+) -> ApiResult<Json<Vec<SongOut>>> {
+    let songs = sqlx::query_as("SELECT * FROM songs WHERE trim(album) = trim($1) ORDER BY id")
+        .bind(a.name)
         .fetch_all(&s.db)
         .await?;
     Ok(s.songs_out(songs))

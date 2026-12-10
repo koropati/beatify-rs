@@ -1655,3 +1655,117 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
         .await;
     assert_eq!(r.json()["genre"], "Rock");
 }
+
+// ---------- Pencarian & album (pagination) ----------
+
+#[sqlx::test]
+async fn search_and_albums_paginated(db: PgPool) {
+    let t = setup(db).await;
+    let a = t.admin().await;
+    let mp3 = mp3_bytes(200); // ≈5 detik
+    for (title, artist, album, genre, cover) in [
+        ("Ombak", "Nusa", "Pantai", "Pop", false),
+        ("Senja 100%", "Nusa", " Pantai ", "", true),
+        ("Badai", "Rajawali", "Bara", "Rock", true),
+        ("Hujan", "Lain", "Pantai", "Pop", false),
+        ("Tunggal", "Solo", "", "Jazz", false),
+    ] {
+        let png = png(4, 4);
+        let mut parts = vec![
+            Part::text("title", title),
+            Part::text("artist", artist),
+            Part::text("album", album),
+            Part::text("genre", genre),
+            Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+        ];
+        if cover {
+            parts.push(Part::file("cover_image", "c.png", "image/png", &png));
+        }
+        assert_eq!(
+            t.multipart("/api/songs/upload", Some(&a), &parts)
+                .await
+                .status,
+            StatusCode::OK
+        );
+    }
+    let titles = |v: Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let get = |uri: String| {
+        let t = &t;
+        async move { t.get(&uri, None).await.json() }
+    };
+    // Cari di judul/artis/album/genre, tanpa beda huruf besar-kecil; % bukan wildcard.
+    assert_eq!(
+        titles(get("/api/songs?q=NUSA".into()).await),
+        ["Ombak", "Senja 100%"]
+    );
+    assert_eq!(titles(get("/api/songs?q=rock".into()).await), ["Badai"]);
+    assert_eq!(
+        titles(get("/api/songs?q=pantai".into()).await),
+        ["Ombak", "Senja 100%", "Hujan"]
+    );
+    assert_eq!(
+        titles(get("/api/songs?q=100%25".into()).await),
+        ["Senja 100%"]
+    );
+    assert_eq!(titles(get("/api/songs?q=%25".into()).await), ["Senja 100%"]);
+    assert_eq!(titles(get("/api/songs?q=%20%20".into()).await).len(), 5);
+    // Batas limit 1..200 dan skip >= 0.
+    assert_eq!(
+        titles(get("/api/songs?limit=0&skip=-5".into()).await),
+        ["Ombak"]
+    );
+    assert_eq!(
+        titles(get("/api/songs?limit=2&skip=3&q=a".into()).await),
+        ["Hujan", "Tunggal"]
+    );
+    assert_eq!(titles(get("/api/songs?limit=1000".into()).await).len(), 5);
+
+    let albums = get("/api/albums".into()).await;
+    assert_eq!(
+        albums.as_array().unwrap().len(),
+        2,
+        "album kosong tidak dihitung"
+    );
+    let pantai = &albums[0];
+    assert_eq!(
+        (
+            pantai["name"].as_str(),
+            pantai["artist"].as_str(),
+            pantai["song_count"].as_i64(),
+            pantai["total_seconds"].as_i64()
+        ),
+        (Some("Pantai"), Some("Various Artists"), Some(3), Some(15))
+    );
+    assert!(
+        pantai["cover_image_url"]
+            .as_str()
+            .unwrap()
+            .contains("/api/image/cover_")
+    );
+    assert_eq!(albums[1]["artist"], "Rajawali");
+    assert_eq!(get("/api/albums?q=rock".into()).await[0]["name"], "Bara");
+    assert_eq!(
+        get("/api/albums?skip=1&limit=1".into()).await[0]["name"],
+        "Bara"
+    );
+    assert_eq!(get("/api/albums?q=zzz".into()).await, json!([]));
+    // Cover album hasil pencarian tetap cover lagu pertama yang punya cover.
+    let r = get("/api/albums?q=hujan".into()).await;
+    assert_eq!(r[0]["cover_image_url"], pantai["cover_image_url"]);
+
+    assert_eq!(
+        titles(get("/api/albums/songs?name=Pantai".into()).await),
+        ["Ombak", "Senja 100%", "Hujan"]
+    );
+    assert_eq!(get("/api/albums/songs?name=Nope".into()).await, json!([]));
+    assert_eq!(
+        t.get("/api/albums/songs", None).await.status,
+        StatusCode::BAD_REQUEST
+    );
+}

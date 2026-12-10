@@ -1,12 +1,25 @@
 import 'package:dio/dio.dart';
 import '../../../../core/web_files/web_files.dart';
+import '../../domain/entities/album_entity.dart';
 import '../../domain/entities/home_feed_entity.dart';
+import '../models/album_model.dart';
 import '../models/home_feed_model.dart';
 import '../models/song_model.dart';
 
 abstract class MusicRemoteDataSource {
   Future<List<SongModel>> getOnlineSongs();
   Future<HomeFeedEntity> getHomeFeed();
+  Future<List<SongModel>> getSongsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  });
+  Future<List<AlbumEntity>> getAlbumsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  });
+  Future<List<SongModel>> getAlbumSongs(String name);
   Future<void> recordPlay(String songId);
   Future<SongModel> uploadSong({
     required String title,
@@ -51,6 +64,44 @@ class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
 
   @override
   Future<void> recordPlay(String songId) => dio.post('/songs/$songId/play');
+
+  Map<String, dynamic> _page(int skip, int limit, String query) => {
+    'skip': skip,
+    'limit': limit,
+    if (query.trim().isNotEmpty) 'q': query.trim(),
+  };
+
+  @override
+  Future<List<SongModel>> getSongsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  }) async {
+    final r = await dio.get(
+      '/songs',
+      queryParameters: _page(skip, limit, query),
+    );
+    return [for (final j in r.data as List) SongModel.fromJson(j)];
+  }
+
+  @override
+  Future<List<AlbumEntity>> getAlbumsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  }) async {
+    final r = await dio.get(
+      '/albums',
+      queryParameters: _page(skip, limit, query),
+    );
+    return [for (final j in r.data as List) albumFromJson(j)];
+  }
+
+  @override
+  Future<List<SongModel>> getAlbumSongs(String name) async {
+    final r = await dio.get('/albums/songs', queryParameters: {'name': name});
+    return [for (final j in r.data as List) SongModel.fromJson(j)];
+  }
 
   /// File perangkat (HP) atau salinan di penyimpanan browser (web, `opfs:`).
   Future<MultipartFile> _file(String path) async {

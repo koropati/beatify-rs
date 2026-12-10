@@ -152,7 +152,7 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
       }
     }
     if (!mounted) return;
-    ref.invalidate(onlineSongsProvider);
+    refreshCatalog(ref.invalidate);
     setState(() => _uploading = false);
     final failed = _tracks.where((t) => t.status == _Status.failed).length;
     if (failed == 0) {

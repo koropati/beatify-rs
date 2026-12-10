@@ -15,7 +15,7 @@ import 'package:flutter_app/features/admin/data/repositories/admin_repository_im
 import 'package:flutter_app/features/auth/data/datasources/auth_remote_data_source.dart'
     as _i8;
 import 'package:flutter_app/features/auth/data/repositories/auth_repository_impl.dart'
-    as _i19;
+    as _i20;
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart'
     as _i2;
 import 'package:flutter_app/features/music_player/data/datasources/local_song_override_data_source.dart'
@@ -25,31 +25,33 @@ import 'package:flutter_app/features/music_player/data/datasources/music_local_d
 import 'package:flutter_app/features/music_player/data/datasources/music_remote_data_source.dart'
     as _i10;
 import 'package:flutter_app/features/music_player/data/models/local_song_override_model.dart'
-    as _i18;
+    as _i19;
 import 'package:flutter_app/features/music_player/data/models/song_model.dart'
     as _i7;
 import 'package:flutter_app/features/music_player/data/repositories/music_repository_impl.dart'
-    as _i20;
+    as _i21;
+import 'package:flutter_app/features/music_player/domain/entities/album_entity.dart'
+    as _i18;
 import 'package:flutter_app/features/music_player/domain/entities/home_feed_entity.dart'
     as _i6;
 import 'package:flutter_app/features/music_player/domain/entities/local_song_override_entity.dart'
-    as _i21;
+    as _i22;
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart'
     as _i3;
 import 'package:flutter_app/features/reading_book/data/datasources/book_file_data_source.dart'
-    as _i22;
-import 'package:flutter_app/features/reading_book/data/datasources/book_library_data_source.dart'
-    as _i24;
-import 'package:flutter_app/features/reading_book/data/models/book_file_model.dart'
     as _i23;
+import 'package:flutter_app/features/reading_book/data/datasources/book_library_data_source.dart'
+    as _i25;
+import 'package:flutter_app/features/reading_book/data/models/book_file_model.dart'
+    as _i24;
 import 'package:flutter_app/features/reading_book/data/models/book_model.dart'
     as _i13;
 import 'package:flutter_app/features/reading_book/data/repositories/reading_book_repository_impl.dart'
-    as _i25;
-import 'package:flutter_app/features/reading_book/domain/entities/book_entity.dart'
-    as _i27;
-import 'package:flutter_app/features/reading_book/domain/entities/book_file_entity.dart'
     as _i26;
+import 'package:flutter_app/features/reading_book/domain/entities/book_entity.dart'
+    as _i28;
+import 'package:flutter_app/features/reading_book/domain/entities/book_file_entity.dart'
+    as _i27;
 import 'package:mockito/mockito.dart' as _i1;
 import 'package:mockito/src/dummies.dart' as _i17;
 
@@ -661,6 +663,52 @@ class MockMusicRemoteDataSource extends _i1.Mock
           as _i15.Future<_i6.HomeFeedEntity>);
 
   @override
+  _i15.Future<List<_i7.SongModel>> getSongsPage({
+    required int? skip,
+    required int? limit,
+    String? query = '',
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#getSongsPage, [], {
+              #skip: skip,
+              #limit: limit,
+              #query: query,
+            }),
+            returnValue: _i15.Future<List<_i7.SongModel>>.value(
+              <_i7.SongModel>[],
+            ),
+          )
+          as _i15.Future<List<_i7.SongModel>>);
+
+  @override
+  _i15.Future<List<_i18.AlbumEntity>> getAlbumsPage({
+    required int? skip,
+    required int? limit,
+    String? query = '',
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#getAlbumsPage, [], {
+              #skip: skip,
+              #limit: limit,
+              #query: query,
+            }),
+            returnValue: _i15.Future<List<_i18.AlbumEntity>>.value(
+              <_i18.AlbumEntity>[],
+            ),
+          )
+          as _i15.Future<List<_i18.AlbumEntity>>);
+
+  @override
+  _i15.Future<List<_i7.SongModel>> getAlbumSongs(String? name) =>
+      (super.noSuchMethod(
+            Invocation.method(#getAlbumSongs, [name]),
+            returnValue: _i15.Future<List<_i7.SongModel>>.value(
+              <_i7.SongModel>[],
+            ),
+          )
+          as _i15.Future<List<_i7.SongModel>>);
+
+  @override
   _i15.Future<void> recordPlay(String? songId) =>
       (super.noSuchMethod(
             Invocation.method(#recordPlay, [songId]),
@@ -731,22 +779,22 @@ class MockLocalSongOverrideDataSource extends _i1.Mock
   }
 
   @override
-  _i15.Future<List<_i18.LocalSongOverrideModel>> getAll() =>
+  _i15.Future<List<_i19.LocalSongOverrideModel>> getAll() =>
       (super.noSuchMethod(
             Invocation.method(#getAll, []),
-            returnValue: _i15.Future<List<_i18.LocalSongOverrideModel>>.value(
-              <_i18.LocalSongOverrideModel>[],
+            returnValue: _i15.Future<List<_i19.LocalSongOverrideModel>>.value(
+              <_i19.LocalSongOverrideModel>[],
             ),
           )
-          as _i15.Future<List<_i18.LocalSongOverrideModel>>);
+          as _i15.Future<List<_i19.LocalSongOverrideModel>>);
 
   @override
-  _i15.Future<_i18.LocalSongOverrideModel?> getById(String? songId) =>
+  _i15.Future<_i19.LocalSongOverrideModel?> getById(String? songId) =>
       (super.noSuchMethod(
             Invocation.method(#getById, [songId]),
-            returnValue: _i15.Future<_i18.LocalSongOverrideModel?>.value(),
+            returnValue: _i15.Future<_i19.LocalSongOverrideModel?>.value(),
           )
-          as _i15.Future<_i18.LocalSongOverrideModel?>);
+          as _i15.Future<_i19.LocalSongOverrideModel?>);
 
   @override
   _i15.Future<void> upsert(
@@ -847,7 +895,7 @@ class MockSecureStorage extends _i1.Mock implements _i9.SecureStorage {
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockAuthRepositoryImpl extends _i1.Mock
-    implements _i19.AuthRepositoryImpl {
+    implements _i20.AuthRepositoryImpl {
   MockAuthRepositoryImpl() {
     _i1.throwOnMissingStub(this);
   }
@@ -1039,7 +1087,7 @@ class MockAuthRepositoryImpl extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockMusicRepositoryImpl extends _i1.Mock
-    implements _i20.MusicRepositoryImpl {
+    implements _i21.MusicRepositoryImpl {
   MockMusicRepositoryImpl() {
     _i1.throwOnMissingStub(this);
   }
@@ -1119,6 +1167,76 @@ class MockMusicRepositoryImpl extends _i1.Mock
           as _i15.Future<_i5.Either<Exception, void>>);
 
   @override
+  _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getSongsPage({
+    required int? skip,
+    required int? limit,
+    String? query = '',
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#getSongsPage, [], {
+              #skip: skip,
+              #limit: limit,
+              #query: query,
+            }),
+            returnValue:
+                _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
+                  _FakeEither_3<Exception, List<_i3.SongEntity>>(
+                    this,
+                    Invocation.method(#getSongsPage, [], {
+                      #skip: skip,
+                      #limit: limit,
+                      #query: query,
+                    }),
+                  ),
+                ),
+          )
+          as _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
+
+  @override
+  _i15.Future<_i5.Either<Exception, List<_i18.AlbumEntity>>> getAlbumsPage({
+    required int? skip,
+    required int? limit,
+    String? query = '',
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#getAlbumsPage, [], {
+              #skip: skip,
+              #limit: limit,
+              #query: query,
+            }),
+            returnValue:
+                _i15.Future<
+                  _i5.Either<Exception, List<_i18.AlbumEntity>>
+                >.value(
+                  _FakeEither_3<Exception, List<_i18.AlbumEntity>>(
+                    this,
+                    Invocation.method(#getAlbumsPage, [], {
+                      #skip: skip,
+                      #limit: limit,
+                      #query: query,
+                    }),
+                  ),
+                ),
+          )
+          as _i15.Future<_i5.Either<Exception, List<_i18.AlbumEntity>>>);
+
+  @override
+  _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getAlbumSongs(
+    String? name,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#getAlbumSongs, [name]),
+            returnValue:
+                _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>.value(
+                  _FakeEither_3<Exception, List<_i3.SongEntity>>(
+                    this,
+                    Invocation.method(#getAlbumSongs, [name]),
+                  ),
+                ),
+          )
+          as _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>>);
+
+  @override
   _i15.Future<_i5.Either<Exception, List<_i3.SongEntity>>> getLocalSongs() =>
       (super.noSuchMethod(
             Invocation.method(#getLocalSongs, []),
@@ -1195,22 +1313,22 @@ class MockMusicRepositoryImpl extends _i1.Mock
           as _i15.Future<_i5.Either<Exception, _i3.SongEntity>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i21.LocalSongOverrideEntity>>>
+  _i15.Future<_i5.Either<Exception, List<_i22.LocalSongOverrideEntity>>>
   getLocalSongOverrides() =>
       (super.noSuchMethod(
             Invocation.method(#getLocalSongOverrides, []),
             returnValue:
                 _i15.Future<
-                  _i5.Either<Exception, List<_i21.LocalSongOverrideEntity>>
+                  _i5.Either<Exception, List<_i22.LocalSongOverrideEntity>>
                 >.value(
-                  _FakeEither_3<Exception, List<_i21.LocalSongOverrideEntity>>(
+                  _FakeEither_3<Exception, List<_i22.LocalSongOverrideEntity>>(
                     this,
                     Invocation.method(#getLocalSongOverrides, []),
                   ),
                 ),
           )
           as _i15.Future<
-            _i5.Either<Exception, List<_i21.LocalSongOverrideEntity>>
+            _i5.Either<Exception, List<_i22.LocalSongOverrideEntity>>
           >);
 }
 
@@ -1218,27 +1336,27 @@ class MockMusicRepositoryImpl extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockBookFileDataSource extends _i1.Mock
-    implements _i22.BookFileDataSource {
+    implements _i23.BookFileDataSource {
   MockBookFileDataSource() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<List<_i23.BookFileModel>> scanPdfs() =>
+  _i15.Future<List<_i24.BookFileModel>> scanPdfs() =>
       (super.noSuchMethod(
             Invocation.method(#scanPdfs, []),
-            returnValue: _i15.Future<List<_i23.BookFileModel>>.value(
-              <_i23.BookFileModel>[],
+            returnValue: _i15.Future<List<_i24.BookFileModel>>.value(
+              <_i24.BookFileModel>[],
             ),
           )
-          as _i15.Future<List<_i23.BookFileModel>>);
+          as _i15.Future<List<_i24.BookFileModel>>);
 }
 
 /// A class which mocks [BookLibraryDataSource].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockBookLibraryDataSource extends _i1.Mock
-    implements _i24.BookLibraryDataSource {
+    implements _i25.BookLibraryDataSource {
   MockBookLibraryDataSource() {
     _i1.throwOnMissingStub(this);
   }
@@ -1304,57 +1422,57 @@ class MockBookLibraryDataSource extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockReadingBookRepositoryImpl extends _i1.Mock
-    implements _i25.ReadingBookRepositoryImpl {
+    implements _i26.ReadingBookRepositoryImpl {
   MockReadingBookRepositoryImpl() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i26.BookFileEntity>>>
+  _i15.Future<_i5.Either<Exception, List<_i27.BookFileEntity>>>
   scanDevicePdfs() =>
       (super.noSuchMethod(
             Invocation.method(#scanDevicePdfs, []),
             returnValue:
                 _i15.Future<
-                  _i5.Either<Exception, List<_i26.BookFileEntity>>
+                  _i5.Either<Exception, List<_i27.BookFileEntity>>
                 >.value(
-                  _FakeEither_3<Exception, List<_i26.BookFileEntity>>(
+                  _FakeEither_3<Exception, List<_i27.BookFileEntity>>(
                     this,
                     Invocation.method(#scanDevicePdfs, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i26.BookFileEntity>>>);
+          as _i15.Future<_i5.Either<Exception, List<_i27.BookFileEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, List<_i27.BookEntity>>> getGallery() =>
+  _i15.Future<_i5.Either<Exception, List<_i28.BookEntity>>> getGallery() =>
       (super.noSuchMethod(
             Invocation.method(#getGallery, []),
             returnValue:
-                _i15.Future<_i5.Either<Exception, List<_i27.BookEntity>>>.value(
-                  _FakeEither_3<Exception, List<_i27.BookEntity>>(
+                _i15.Future<_i5.Either<Exception, List<_i28.BookEntity>>>.value(
+                  _FakeEither_3<Exception, List<_i28.BookEntity>>(
                     this,
                     Invocation.method(#getGallery, []),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, List<_i27.BookEntity>>>);
+          as _i15.Future<_i5.Either<Exception, List<_i28.BookEntity>>>);
 
   @override
-  _i15.Future<_i5.Either<Exception, _i27.BookEntity>> addToGallery(
-    _i26.BookFileEntity? file,
+  _i15.Future<_i5.Either<Exception, _i28.BookEntity>> addToGallery(
+    _i27.BookFileEntity? file,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#addToGallery, [file]),
             returnValue:
-                _i15.Future<_i5.Either<Exception, _i27.BookEntity>>.value(
-                  _FakeEither_3<Exception, _i27.BookEntity>(
+                _i15.Future<_i5.Either<Exception, _i28.BookEntity>>.value(
+                  _FakeEither_3<Exception, _i28.BookEntity>(
                     this,
                     Invocation.method(#addToGallery, [file]),
                   ),
                 ),
           )
-          as _i15.Future<_i5.Either<Exception, _i27.BookEntity>>);
+          as _i15.Future<_i5.Either<Exception, _i28.BookEntity>>);
 
   @override
   _i15.Future<_i5.Either<Exception, _i5.Unit>> removeFromGallery(int? id) =>

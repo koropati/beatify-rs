@@ -1,4 +1,5 @@
 import 'package:dartz/dartz.dart';
+import '../../domain/entities/album_entity.dart';
 import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_song_override_entity.dart';
@@ -45,6 +46,37 @@ class MusicRepositoryImpl implements MusicRepository {
       return Left(Exception(e.toString()));
     }
   }
+
+  Future<Either<Exception, T>> _guard<T>(Future<T> Function() f) async {
+    try {
+      return Right(await f());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, List<SongEntity>>> getSongsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  }) => _guard(
+    () => remoteDataSource.getSongsPage(skip: skip, limit: limit, query: query),
+  );
+
+  @override
+  Future<Either<Exception, List<AlbumEntity>>> getAlbumsPage({
+    required int skip,
+    required int limit,
+    String query = '',
+  }) => _guard(
+    () =>
+        remoteDataSource.getAlbumsPage(skip: skip, limit: limit, query: query),
+  );
+
+  @override
+  Future<Either<Exception, List<SongEntity>>> getAlbumSongs(String name) =>
+      _guard(() => remoteDataSource.getAlbumSongs(name));
 
   @override
   Future<Either<Exception, List<SongEntity>>> getLocalSongs() async {

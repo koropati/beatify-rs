@@ -7,14 +7,16 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/song_cover.dart';
 import '../widgets/song_tile.dart';
-import 'album_page.dart';
+import 'albums_page.dart';
+import 'search_page.dart';
+import '../widgets/album_card.dart';
+import '../widgets/paged_sliver.dart';
 import 'library_page.dart';
 import 'playlists_page.dart';
 import 'upload_song_page.dart';
 import '../../../reading_book/presentation/pages/reading_book_page.dart';
 import '../../../admin/presentation/pages/admin_dashboard_page.dart';
 import '../../../auth/presentation/pages/profile_page.dart';
-import '../../domain/entities/album_entity.dart';
 import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../../../core/widgets/max_width.dart';
@@ -186,6 +188,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
+/// Jumlah album yang tampil di Home; sisanya di halaman Semua album.
+const _homeAlbums = 12;
+
 class _HomeContent extends ConsumerWidget {
   const _HomeContent({required this.canUpload, required this.showAdmin});
   final bool canUpload;
@@ -201,8 +206,8 @@ class _HomeContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final songsAsync = ref.watch(onlineSongsProvider);
-    final albums = ref.watch(albumsProvider);
+    final songs = ref.watch(songsPageProvider(''));
+    final albums = ref.watch(albumsPageProvider(''));
     final user = ref.watch(authStateProvider).value;
     final width = MediaQuery.sizeOf(context).width;
     final pad = width >= Breakpoints.tablet ? 32.0 : 16.0;
@@ -210,8 +215,7 @@ class _HomeContent extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(homeFeedProvider);
-        ref.invalidate(onlineSongsProvider);
-        await ref.read(onlineSongsProvider.future);
+        refreshCatalog(ref.invalidate);
       },
       child: CustomScrollView(
         slivers: [
@@ -237,6 +241,13 @@ class _HomeContent extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Cari',
+                      icon: const Icon(Icons.search_rounded),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const SearchPage()),
                       ),
                     ),
                     if (showAdmin)
@@ -287,88 +298,68 @@ class _HomeContent extends ConsumerWidget {
                   ],
                 ],
               ),
-          ...songsAsync.when(
-            data: (songs) => songs.isEmpty
-                ? [
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _EmptyState(
-                        icon: Icons.library_music_outlined,
-                        title: 'Belum ada lagu',
-                        message: canUpload
-                            ? 'Upload lagu atau satu album sekaligus.'
-                            : 'Lagu yang diunggah akan muncul di sini.',
-                        action: canUpload
-                            ? FilledButton.icon(
-                                onPressed: () => _openUpload(context),
-                                icon: const Icon(Icons.upload_rounded),
-                                label: const Text('Upload lagu'),
-                              )
-                            : null,
+          if (albums.items.isNotEmpty) ...[
+            _SectionHeader(
+              title: 'Album',
+              pad: pad,
+              trailing: albums.items.length > _homeAlbums || albums.hasMore
+                  ? TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const AlbumsPage()),
                       ),
-                    ),
-                  ]
-                : [
-                    if (albums.isNotEmpty) ...[
-                      _SectionHeader(title: 'Album', pad: pad),
-                      SliverPadding(
-                        padding: EdgeInsets.symmetric(horizontal: pad),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 200,
-                                mainAxisSpacing: 16,
-                                crossAxisSpacing: 16,
-                                childAspectRatio: 0.74,
-                              ),
-                          delegate: SliverChildBuilderDelegate(
-                            (_, i) => _AlbumCard(album: albums[i]),
-                            childCount: albums.length,
-                          ),
-                        ),
-                      ),
-                    ],
-                    _SectionHeader(
-                      title: 'Semua lagu',
-                      pad: pad,
-                      trailing: TextButton.icon(
-                        onPressed: () => ref
-                            .read(audioPlayerControllerProvider)
-                            .playQueue(songs, Random().nextInt(songs.length)),
-                        icon: const Icon(Icons.shuffle_rounded, size: 18),
-                        label: const Text('Acak'),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: EdgeInsets.symmetric(horizontal: pad - 8),
-                      sliver: SliverList.builder(
-                        itemCount: songs.length,
-                        itemBuilder: (_, i) =>
-                            SongTile(song: songs[i], queue: songs),
-                      ),
-                    ),
-                  ],
-            loading: () => const [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            ],
-            error: (e, _) => [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _EmptyState(
-                  icon: Icons.wifi_off_rounded,
-                  title: 'Gagal memuat lagu',
-                  message: 'Periksa koneksi lalu coba lagi.',
-                  action: OutlinedButton.icon(
-                    onPressed: () => ref.invalidate(onlineSongsProvider),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Coba lagi'),
-                  ),
+                      child: const Text('Lihat semua'),
+                    )
+                  : null,
+            ),
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: pad),
+              sliver: SliverGrid(
+                gridDelegate: albumGridDelegate,
+                delegate: SliverChildBuilderDelegate(
+                  (_, i) => AlbumCard(album: albums.items[i]),
+                  childCount: albums.items.length.clamp(0, _homeAlbums),
                 ),
               ),
-            ],
+            ),
+          ],
+          if (songs.items.isNotEmpty)
+            _SectionHeader(
+              title: 'Semua lagu',
+              pad: pad,
+              trailing: TextButton.icon(
+                onPressed: () => ref
+                    .read(audioPlayerControllerProvider)
+                    .playQueue(
+                      songs.items,
+                      Random().nextInt(songs.items.length),
+                    ),
+                icon: const Icon(Icons.shuffle_rounded, size: 18),
+                label: const Text('Acak'),
+              ),
+            ),
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: pad - 8),
+            sliver: PagedSliver(
+              state: songs,
+              onLoadMore: () =>
+                  ref.read(songsPageProvider('').notifier).loadMore(),
+              itemBuilder: (_, _, song) =>
+                  SongTile(song: song, queue: songs.items),
+              empty: _EmptyState(
+                icon: Icons.library_music_outlined,
+                title: 'Belum ada lagu',
+                message: canUpload
+                    ? 'Upload lagu atau satu album sekaligus.'
+                    : 'Lagu yang diunggah akan muncul di sini.',
+                action: canUpload
+                    ? FilledButton.icon(
+                        onPressed: () => _openUpload(context),
+                        icon: const Icon(Icons.upload_rounded),
+                        label: const Text('Upload lagu'),
+                      )
+                    : null,
+              ),
+            ),
           ),
           const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
         ],
@@ -559,59 +550,6 @@ class _SongCarousel extends ConsumerWidget {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _AlbumCard extends StatelessWidget {
-  const _AlbumCard({required this.album});
-  final AlbumEntity album;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        hoverColor: AppColors.surfaceHigh,
-        onTap: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => AlbumPage(album: album))),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AspectRatio(
-                aspectRatio: 1,
-                child: SongCover(
-                  url: album.coverImageUrl,
-                  radius: 10,
-                  icon: Icons.album_rounded,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                album.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${album.artist} · ${album.songs.length} lagu',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12),
-              ),
-            ],
-          ),
         ),
       ),
     );

@@ -75,6 +75,31 @@ void main() {
     });
   });
 
+  group('catalog paging', () {
+    test('getSongsPage / getAlbumsPage / getAlbumSongs Right & Left', () async {
+      when(
+        mockRemote.getSongsPage(skip: 0, limit: 2, query: 'q'),
+      ).thenAnswer((_) async => remoteSongs);
+      expect(
+        (await repository.getSongsPage(
+          skip: 0,
+          limit: 2,
+          query: 'q',
+        )).isRight(),
+        true,
+      );
+      when(
+        mockRemote.getAlbumsPage(skip: 0, limit: 2, query: ''),
+      ).thenAnswer((_) async => []);
+      expect(
+        (await repository.getAlbumsPage(skip: 0, limit: 2)).isRight(),
+        true,
+      );
+      when(mockRemote.getAlbumSongs('A')).thenThrow(Exception('x'));
+      expect((await repository.getAlbumSongs('A')).isLeft(), true);
+    });
+  });
+
   group('getOnlineSongs', () {
     test('success returns Right(List<SongEntity>)', () async {
       when(mockRemote.getOnlineSongs()).thenAnswer((_) async => remoteSongs);

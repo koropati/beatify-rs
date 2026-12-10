@@ -211,6 +211,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/admin/users/{id}", put(users::admin_update))
         .route("/api/admin/users/{id}/verify", put(users::verify))
         .route("/api/songs", get(songs::list))
+        .route("/api/albums", get(songs::albums))
+        .route("/api/albums/songs", get(songs::album_songs))
         .route("/api/songs/stream/{id}", get(songs::stream))
         .route("/api/songs/upload", post(songs::upload))
         .route("/api/songs/{id}/play", post(recommend::record_play))

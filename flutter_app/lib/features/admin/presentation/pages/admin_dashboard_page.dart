@@ -535,7 +535,7 @@ class _AdminSongTile extends ConsumerWidget {
                   .read(adminRepositoryProvider)
                   .deleteSong(int.parse(song.id));
               ref.invalidate(allSongsAdminProvider);
-              ref.invalidate(onlineSongsProvider);
+              refreshCatalog(ref.invalidate);
               if (ctx.mounted) Navigator.pop(ctx);
               result.fold(
                 (e) => messenger.showSnackBar(
@@ -622,7 +622,7 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
       },
       (_) {
         ref.invalidate(allSongsAdminProvider);
-        ref.invalidate(onlineSongsProvider);
+        refreshCatalog(ref.invalidate);
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

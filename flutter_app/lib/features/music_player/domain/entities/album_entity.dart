@@ -1,43 +1,18 @@
-import 'song_entity.dart';
-
+/// Ringkasan album dari server (`GET /api/albums`); lagunya dimuat terpisah.
 class AlbumEntity {
   final String name;
   final String artist;
   final String? coverImageUrl;
-  final List<SongEntity> songs;
+  final int songCount;
+  final int totalSeconds;
 
   const AlbumEntity({
     required this.name,
     required this.artist,
     required this.coverImageUrl,
-    required this.songs,
+    required this.songCount,
+    required this.totalSeconds,
   });
-
-  int get totalSeconds => songs.fold(0, (sum, s) => sum + s.duration);
-
-  /// Kelompokkan lagu per nama album (urutan kemunculan dipertahankan).
-  /// Lagu tanpa album dilewati; cover = cover pertama yang ada; artis = artis
-  /// lagu pertama, atau "Various Artists" bila berbeda-beda.
-  static List<AlbumEntity> group(List<SongEntity> songs) {
-    final byName = <String, List<SongEntity>>{};
-    for (final s in songs) {
-      final name = s.album?.trim() ?? '';
-      if (name.isNotEmpty) byName.putIfAbsent(name, () => []).add(s);
-    }
-    return [
-      for (final MapEntry(key: name, value: list) in byName.entries)
-        AlbumEntity(
-          name: name,
-          artist: list.every((s) => s.artist == list.first.artist)
-              ? list.first.artist
-              : 'Various Artists',
-          coverImageUrl: list
-              .map((s) => s.coverImageUrl)
-              .firstWhere((c) => c != null, orElse: () => null),
-          songs: list,
-        ),
-    ];
-  }
 }
 
 /// Ekstensi audio yang diterima server.

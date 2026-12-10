@@ -8,6 +8,7 @@ import 'package:flutter_app/features/music_player/domain/entities/song_entity.da
 import 'package:flutter_app/features/music_player/presentation/providers/music_providers.dart';
 import '../../../../mocks.mocks.dart';
 import 'package:flutter_app/features/music_player/domain/entities/home_feed_entity.dart';
+import 'package:flutter_app/features/music_player/domain/entities/album_entity.dart';
 
 void main() {
   late MockMusicRepositoryImpl mockRepo;
@@ -81,26 +82,117 @@ void main() {
     });
   });
 
-  test('albumsProvider groups online songs by album', () async {
-    final withAlbum = SongEntity(
-      id: '3',
-      title: 'In Album',
-      artist: 'Artist A',
-      album: 'Debut',
-      duration: 100,
+  group('PagedNotifier', () {
+    test('loads first page, appends next pages, stops on short page', () async {
+      final calls = <(int, int)>[];
+      final n = PagedNotifier<int>((skip, limit) async {
+        calls.add((skip, limit));
+        return Right(skip == 0 ? [1, 2] : [3]);
+      }, pageSize: 2);
+      expect(n.state.loading, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(n.state.items, [1, 2]);
+      expect(n.state.hasMore, isTrue);
+      final second = n.loadMore();
+      await n.loadMore(); // sedang memuat → diabaikan
+      await second;
+      expect(n.state.items, [1, 2, 3]);
+      expect(n.state.hasMore, isFalse);
+      await n.loadMore(); // sudah habis → diabaikan
+      expect(calls, [(0, 2), (2, 2)]);
+      n.dispose();
+    });
+
+    test('keeps items on error and can retry', () async {
+      var fail = true;
+      final n = PagedNotifier<int>(
+        (skip, limit) async =>
+            fail ? Left(Exception('offline')) : const Right([7]),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(n.state.items, isEmpty);
+      expect(n.state.error, isA<Exception>());
+      expect(n.state.hasMore, isTrue);
+      fail = false;
+      await n.loadMore();
+      expect(n.state.items, [7]);
+      expect(n.state.error, isNull);
+      expect(n.state.hasMore, isFalse);
+      n.dispose();
+    });
+
+    test('ignores a response arriving after dispose', () async {
+      final n = PagedNotifier<int>((skip, limit) async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        return const Right([1]);
+      });
+      n.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+  });
+
+  group('catalog providers', () {
+    final song = SongEntity(
+      id: '5',
+      title: 'Cari',
+      artist: 'A',
+      duration: 1,
       uri: 'u',
       isLocal: false,
     );
-    when(
-      mockRepo.getOnlineSongs(),
-    ).thenAnswer((_) async => Right([...onlineSongs, withAlbum]));
-    final container = makeContainer();
-    addTearDown(container.dispose);
-    expect(container.read(albumsProvider), isEmpty);
-    await container.read(onlineSongsProvider.future);
-    final albums = container.read(albumsProvider);
-    expect(albums.single.name, 'Debut');
-    expect(albums.single.songs.single.id, '3');
+    const album = AlbumEntity(
+      name: 'Pantai',
+      artist: 'Nusa',
+      coverImageUrl: null,
+      songCount: 3,
+      totalSeconds: 15,
+    );
+
+    test('songs/albums pages forward query, album songs by name', () async {
+      when(
+        mockRepo.getSongsPage(skip: 0, limit: 30, query: 'cari'),
+      ).thenAnswer((_) async => Right([song]));
+      when(
+        mockRepo.getAlbumsPage(skip: 0, limit: 24, query: ''),
+      ).thenAnswer((_) async => const Right([album]));
+      when(
+        mockRepo.getAlbumSongs('Pantai'),
+      ).thenAnswer((_) async => Right([song]));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      final songs = container.listen(songsPageProvider('cari'), (_, _) {});
+      final albums = container.listen(albumsPageProvider(''), (_, _) {});
+      await Future<void>.delayed(Duration.zero);
+      expect(songs.read().items.single.title, 'Cari');
+      expect(albums.read().items.single.name, 'Pantai');
+      expect(
+        (await container.read(albumSongsProvider('Pantai').future)).single.id,
+        '5',
+      );
+    });
+
+    test('albumSongsProvider throws on failure', () async {
+      when(
+        mockRepo.getAlbumSongs('X'),
+      ).thenAnswer((_) async => Left(Exception('x')));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      await expectLater(
+        container.read(albumSongsProvider('X').future),
+        throwsA(isA<Exception>()),
+      );
+    });
+
+    test('refreshCatalog invalidates every catalog provider', () {
+      final invalidated = <ProviderOrFamily>[];
+      refreshCatalog(invalidated.add);
+      expect(invalidated, [
+        onlineSongsProvider,
+        songsPageProvider,
+        albumsPageProvider,
+        albumSongsProvider,
+      ]);
+    });
   });
 
   group('onlineSongsProvider', () {

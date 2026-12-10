@@ -64,6 +64,51 @@ void main() {
     verify(dio.post('/songs/9/play')).called(1);
   });
 
+  test('getSongsPage sends paging and trimmed query', () async {
+    when(
+      dio.get('/songs', queryParameters: anyNamed('queryParameters')),
+    ).thenAnswer((_) async => _resp(200, [_uploadedJson()]));
+    final songs = await ds.getSongsPage(skip: 30, limit: 30, query: ' rock ');
+    expect(songs.single.id, '42');
+    expect(
+      verify(
+        dio.get('/songs', queryParameters: captureAnyNamed('queryParameters')),
+      ).captured.single,
+      {'skip': 30, 'limit': 30, 'q': 'rock'},
+    );
+  });
+
+  test('getAlbumsPage omits empty query and parses albums', () async {
+    when(
+      dio.get('/albums', queryParameters: anyNamed('queryParameters')),
+    ).thenAnswer(
+      (_) async => _resp(200, [
+        {
+          'name': 'Pantai',
+          'artist': 'Nusa',
+          'song_count': 3,
+          'total_seconds': 15,
+          'cover_image_url': null,
+        },
+      ]),
+    );
+    final albums = await ds.getAlbumsPage(skip: 0, limit: 24);
+    expect(albums.single.songCount, 3);
+    expect(
+      verify(
+        dio.get('/albums', queryParameters: captureAnyNamed('queryParameters')),
+      ).captured.single,
+      {'skip': 0, 'limit': 24},
+    );
+  });
+
+  test('getAlbumSongs queries by album name', () async {
+    when(
+      dio.get('/albums/songs', queryParameters: {'name': 'Pantai'}),
+    ).thenAnswer((_) async => _resp(200, [_uploadedJson()]));
+    expect((await ds.getAlbumSongs('Pantai')).single.title, 'Song');
+  });
+
   test('getOnlineSongs returns parsed songs on 200', () async {
     when(dio.get(any)).thenAnswer(
       (_) async => _resp(200, [
