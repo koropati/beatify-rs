@@ -232,8 +232,17 @@ pub fn app(state: AppState) -> Router {
             get(songs::playlists).post(songs::create_playlist),
         )
         .route(
+            "/api/playlists/{id}",
+            put(songs::rename_playlist).delete(songs::delete_playlist),
+        )
+        .route(
             "/api/playlists/{playlist_id}/songs/{song_id}",
-            post(songs::add_to_playlist),
+            post(songs::add_to_playlist).delete(songs::remove_from_playlist),
+        )
+        .route("/api/me/liked", get(songs::liked))
+        .route(
+            "/api/songs/{id}/like",
+            put(songs::like).delete(songs::unlike),
         )
         .route("/api/books", get(books::list))
         .route("/api/books/upload", post(books::upload))

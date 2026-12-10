@@ -5,6 +5,7 @@ import '../../domain/entities/song_entity.dart';
 import '../providers/music_providers.dart';
 import '../pages/player_page.dart';
 import '../../../../core/theme/app_theme.dart';
+import 'playlist_widgets.dart';
 import 'song_cover.dart';
 
 /// Bar pemutar bawah. HP: ringkas (cover, judul, play, next). Layar lebar: kontrol
@@ -142,6 +143,7 @@ class _CompactBar extends ConsumerWidget {
               Expanded(
                 child: _SongInfo(song: song, onOpen: onOpen),
               ),
+              LikeButton(song: song),
               const _PlayButton(),
               IconButton(
                 tooltip: 'Berikutnya',
@@ -176,7 +178,15 @@ class _WideBar extends ConsumerWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               heightFactor: 1,
-              child: _SongInfo(song: song, onOpen: onOpen, cover: 52),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: _SongInfo(song: song, onOpen: onOpen, cover: 52),
+                  ),
+                  LikeButton(song: song, size: 20),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -235,10 +245,22 @@ class _WideBar extends ConsumerWidget {
             child: Align(
               alignment: Alignment.centerRight,
               heightFactor: 1,
-              child: IconButton(
-                tooltip: 'Buka pemutar',
-                icon: const Icon(Icons.open_in_full_rounded, size: 20),
-                onPressed: onOpen,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!song.isLocal)
+                    IconButton(
+                      tooltip: 'Tambah ke playlist',
+                      icon: const Icon(Icons.playlist_add_rounded, size: 22),
+                      onPressed: () =>
+                          showAddToPlaylistSheet(context, ref, song),
+                    ),
+                  IconButton(
+                    tooltip: 'Buka pemutar',
+                    icon: const Icon(Icons.open_in_full_rounded, size: 20),
+                    onPressed: onOpen,
+                  ),
+                ],
               ),
             ),
           ),

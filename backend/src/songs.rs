@@ -349,23 +349,88 @@ pub struct CreatePlaylist {
     name: String,
 }
 
+impl CreatePlaylist {
+    fn name(self) -> ApiResult<String> {
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err(err(StatusCode::BAD_REQUEST, "Playlist name is required"));
+        }
+        Ok(name.to_string())
+    }
+}
+
+/// Nama playlist milik user; 404 bila tidak ada atau milik orang lain.
+async fn owned_playlist(s: &AppState, id: i64, user_id: i64) -> ApiResult<String> {
+    sqlx::query_scalar("SELECT name FROM playlists WHERE id = $1 AND owner_id = $2")
+        .bind(id)
+        .bind(user_id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "Playlist not found"))
+}
+
 pub async fn create_playlist(
     State(s): State<AppState>,
     CurrentUser(u): CurrentUser,
     JsonIn(req): JsonIn<CreatePlaylist>,
 ) -> ApiResult<Json<PlaylistOut>> {
+    let name = req.name()?;
     let id: i64 =
         sqlx::query_scalar("INSERT INTO playlists (name, owner_id) VALUES ($1, $2) RETURNING id")
-            .bind(&req.name)
+            .bind(&name)
             .bind(u.id)
             .fetch_one(&s.db)
             .await?;
     Ok(Json(PlaylistOut {
         id,
-        name: req.name,
+        name,
         owner_id: u.id,
         songs: vec![],
     }))
+}
+
+pub async fn rename_playlist(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    Path(id): Path<i64>,
+    JsonIn(req): JsonIn<CreatePlaylist>,
+) -> ApiResult<Json<PlaylistOut>> {
+    owned_playlist(&s, id, u.id).await?;
+    let name = req.name()?;
+    sqlx::query("UPDATE playlists SET name = $1 WHERE id = $2")
+        .bind(&name)
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(Json(playlist_out(&s, id, name, u.id).await?))
+}
+
+pub async fn delete_playlist(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Message>> {
+    owned_playlist(&s, id, u.id).await?;
+    // playlist_songs ikut terhapus (ON DELETE CASCADE).
+    sqlx::query("DELETE FROM playlists WHERE id = $1")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(message("Playlist deleted successfully"))
+}
+
+pub async fn remove_from_playlist(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    Path((playlist_id, song_id)): Path<(i64, i64)>,
+) -> ApiResult<Json<PlaylistOut>> {
+    let name = owned_playlist(&s, playlist_id, u.id).await?;
+    sqlx::query("DELETE FROM playlist_songs WHERE playlist_id = $1 AND song_id = $2")
+        .bind(playlist_id)
+        .bind(song_id)
+        .execute(&s.db)
+        .await?;
+    Ok(Json(playlist_out(&s, playlist_id, name, u.id).await?))
 }
 
 pub async fn add_to_playlist(
@@ -373,13 +438,7 @@ pub async fn add_to_playlist(
     CurrentUser(u): CurrentUser,
     Path((playlist_id, song_id)): Path<(i64, i64)>,
 ) -> ApiResult<Json<PlaylistOut>> {
-    let name: String =
-        sqlx::query_scalar("SELECT name FROM playlists WHERE id = $1 AND owner_id = $2")
-            .bind(playlist_id)
-            .bind(u.id)
-            .fetch_optional(&s.db)
-            .await?
-            .ok_or_else(|| err(StatusCode::NOT_FOUND, "Playlist not found"))?;
+    let name = owned_playlist(&s, playlist_id, u.id).await?;
     find_song(&s, song_id).await?;
     let added = sqlx::query(
         "INSERT INTO playlist_songs (playlist_id, song_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
@@ -392,6 +451,52 @@ pub async fn add_to_playlist(
         return Err(err(StatusCode::BAD_REQUEST, "Song already in playlist"));
     }
     Ok(Json(playlist_out(&s, playlist_id, name, u.id).await?))
+}
+
+// ---------- Lagu Disukai ----------
+
+/// Lagu yang disukai user, terbaru disukai lebih dulu.
+pub async fn liked(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+) -> ApiResult<Json<Vec<SongOut>>> {
+    let songs = sqlx::query_as(
+        "SELECT songs.* FROM songs JOIN liked_songs l ON l.song_id = songs.id
+         WHERE l.user_id = $1 ORDER BY l.position DESC",
+    )
+    .bind(u.id)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(s.songs_out(songs))
+}
+
+pub async fn like(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Message>> {
+    find_song(&s, id).await?;
+    sqlx::query(
+        "INSERT INTO liked_songs (user_id, song_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(u.id)
+    .bind(id)
+    .execute(&s.db)
+    .await?;
+    Ok(message("Song liked"))
+}
+
+pub async fn unlike(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Message>> {
+    sqlx::query("DELETE FROM liked_songs WHERE user_id = $1 AND song_id = $2")
+        .bind(u.id)
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(message("Song unliked"))
 }
 
 // ---------- Admin ----------

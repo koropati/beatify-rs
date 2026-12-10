@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/album_entity.dart';
 import '../providers/music_providers.dart';
-import '../widgets/mini_player.dart';
 import '../widgets/song_cover.dart';
 import '../widgets/song_tile.dart';
 
@@ -88,7 +87,6 @@ class AlbumPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(),
-      bottomNavigationBar: const MiniPlayer(),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [

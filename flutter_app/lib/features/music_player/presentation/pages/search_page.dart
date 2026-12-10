@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../providers/music_providers.dart';
 import '../widgets/album_card.dart';
-import '../widgets/mini_player.dart';
 import '../widgets/paged_sliver.dart';
 import '../widgets/song_tile.dart';
 
@@ -49,7 +48,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           padding: const EdgeInsets.only(right: 16),
           child: TextField(
             controller: _controller,
-            autofocus: true,
+            autofocus: MediaQuery.sizeOf(context).width >= Breakpoints.rail,
             textInputAction: TextInputAction.search,
             onChanged: _onChanged,
             onSubmitted: (t) => setState(() => _query = t.trim()),
@@ -71,7 +70,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           ),
         ),
       ),
-      bottomNavigationBar: const MiniPlayer(),
       body: q.isEmpty
           ? const Center(
               child: Padding(

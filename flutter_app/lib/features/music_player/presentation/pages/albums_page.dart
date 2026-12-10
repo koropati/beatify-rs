@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../providers/music_providers.dart';
 import '../widgets/album_card.dart';
-import '../widgets/mini_player.dart';
 import '../widgets/paged_sliver.dart';
 
 /// Semua album, dimuat per halaman saat digulir.
@@ -18,7 +17,6 @@ class AlbumsPage extends ConsumerWidget {
         : 16.0;
     return Scaffold(
       appBar: AppBar(title: const Text('Semua album')),
-      bottomNavigationBar: const MiniPlayer(),
       body: CustomScrollView(
         slivers: [
           SliverPadding(

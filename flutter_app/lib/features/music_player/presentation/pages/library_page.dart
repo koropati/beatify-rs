@@ -49,7 +49,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
         backgroundColor: AppColors.background,
         elevation: 0,
         title: const Text(
-          'Your Library',
+          'Musik Perangkat',
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,

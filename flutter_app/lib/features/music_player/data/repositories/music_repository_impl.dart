@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 import '../../domain/entities/album_entity.dart';
 import '../../domain/entities/home_feed_entity.dart';
+import '../../domain/entities/playlist_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../domain/entities/local_song_override_entity.dart';
 import '../../domain/repositories/music_repository.dart';
@@ -54,6 +55,44 @@ class MusicRepositoryImpl implements MusicRepository {
       return Left(Exception(e.toString()));
     }
   }
+
+  @override
+  Future<Either<Exception, List<PlaylistEntity>>> getPlaylists() =>
+      _guard(remoteDataSource.getPlaylists);
+
+  @override
+  Future<Either<Exception, PlaylistEntity>> createPlaylist(String name) =>
+      _guard(() => remoteDataSource.createPlaylist(name));
+
+  @override
+  Future<Either<Exception, PlaylistEntity>> renamePlaylist(
+    int id,
+    String name,
+  ) => _guard(() => remoteDataSource.renamePlaylist(id, name));
+
+  @override
+  Future<Either<Exception, void>> deletePlaylist(int id) =>
+      _guard(() => remoteDataSource.deletePlaylist(id));
+
+  @override
+  Future<Either<Exception, PlaylistEntity>> addToPlaylist(
+    int playlistId,
+    String songId,
+  ) => _guard(() => remoteDataSource.addToPlaylist(playlistId, songId));
+
+  @override
+  Future<Either<Exception, PlaylistEntity>> removeFromPlaylist(
+    int playlistId,
+    String songId,
+  ) => _guard(() => remoteDataSource.removeFromPlaylist(playlistId, songId));
+
+  @override
+  Future<Either<Exception, List<SongEntity>>> getLikedSongs() =>
+      _guard(remoteDataSource.getLikedSongs);
+
+  @override
+  Future<Either<Exception, void>> setLiked(String songId, bool liked) =>
+      _guard(() => remoteDataSource.setLiked(songId, liked));
 
   @override
   Future<Either<Exception, List<SongEntity>>> getSongsPage({

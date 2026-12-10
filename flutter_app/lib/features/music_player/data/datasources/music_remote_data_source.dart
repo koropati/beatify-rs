@@ -2,8 +2,10 @@ import 'package:dio/dio.dart';
 import '../../../../core/web_files/web_files.dart';
 import '../../domain/entities/album_entity.dart';
 import '../../domain/entities/home_feed_entity.dart';
+import '../../domain/entities/playlist_entity.dart';
 import '../models/album_model.dart';
 import '../models/home_feed_model.dart';
+import '../models/playlist_model.dart';
 import '../models/song_model.dart';
 
 abstract class MusicRemoteDataSource {
@@ -21,6 +23,14 @@ abstract class MusicRemoteDataSource {
   });
   Future<List<SongModel>> getAlbumSongs(String name);
   Future<void> recordPlay(String songId);
+  Future<List<PlaylistEntity>> getPlaylists();
+  Future<PlaylistEntity> createPlaylist(String name);
+  Future<PlaylistEntity> renamePlaylist(int id, String name);
+  Future<void> deletePlaylist(int id);
+  Future<PlaylistEntity> addToPlaylist(int playlistId, String songId);
+  Future<PlaylistEntity> removeFromPlaylist(int playlistId, String songId);
+  Future<List<SongModel>> getLikedSongs();
+  Future<void> setLiked(String songId, bool liked);
   Future<SongModel> uploadSong({
     required String title,
     required String artist,
@@ -64,6 +74,58 @@ class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
 
   @override
   Future<void> recordPlay(String songId) => dio.post('/songs/$songId/play');
+
+  /// Jalankan request; error API dilempar dengan pesan `detail` dari server.
+  Future<T> _api<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(data is Map ? data['detail'] : e.message);
+    }
+  }
+
+  Future<PlaylistEntity> _playlist(Future<Response> Function() req) =>
+      _api(() async => playlistFromJson((await req()).data));
+
+  @override
+  Future<List<PlaylistEntity>> getPlaylists() => _api(() async {
+    final r = await dio.get('/playlists');
+    return [for (final j in r.data as List) playlistFromJson(j)];
+  });
+
+  @override
+  Future<PlaylistEntity> createPlaylist(String name) =>
+      _playlist(() => dio.post('/playlists', data: {'name': name}));
+
+  @override
+  Future<PlaylistEntity> renamePlaylist(int id, String name) =>
+      _playlist(() => dio.put('/playlists/$id', data: {'name': name}));
+
+  @override
+  Future<void> deletePlaylist(int id) =>
+      _api(() => dio.delete('/playlists/$id'));
+
+  @override
+  Future<PlaylistEntity> addToPlaylist(int playlistId, String songId) =>
+      _playlist(() => dio.post('/playlists/$playlistId/songs/$songId'));
+
+  @override
+  Future<PlaylistEntity> removeFromPlaylist(int playlistId, String songId) =>
+      _playlist(() => dio.delete('/playlists/$playlistId/songs/$songId'));
+
+  @override
+  Future<List<SongModel>> getLikedSongs() => _api(() async {
+    final r = await dio.get('/me/liked');
+    return [for (final j in r.data as List) SongModel.fromJson(j)];
+  });
+
+  @override
+  Future<void> setLiked(String songId, bool liked) => _api(
+    () => liked
+        ? dio.put('/songs/$songId/like')
+        : dio.delete('/songs/$songId/like'),
+  );
 
   Map<String, dynamic> _page(int skip, int limit, String query) => {
     'skip': skip,

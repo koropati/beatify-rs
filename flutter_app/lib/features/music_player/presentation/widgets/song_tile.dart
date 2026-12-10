@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../domain/entities/playlist_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../providers/music_providers.dart';
+import 'playlist_widgets.dart';
 import 'song_cover.dart';
 
 String formatSeconds(int seconds) {
@@ -13,17 +15,20 @@ String formatSeconds(int seconds) {
 
 /// Baris lagu responsif: di layar lebar menampilkan kolom album dan durasi.
 /// [index] tampil sebagai nomor trek (halaman album) menggantikan cover.
+/// [playlist]: tile di halaman playlist (menu mendapat opsi hapus dari playlist).
 class SongTile extends ConsumerWidget {
   const SongTile({
     super.key,
     required this.song,
     required this.queue,
     this.index,
+    this.playlist,
   });
 
   final SongEntity song;
   final List<SongEntity> queue;
   final int? index;
+  final PlaylistEntity? playlist;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -142,6 +147,7 @@ class SongTile extends ConsumerWidget {
                       ),
                     ),
                   ),
+                if (wide) LikeButton(song: song, size: 20),
                 const SizedBox(width: 12),
                 Text(
                   formatSeconds(song.duration),
@@ -151,7 +157,7 @@ class SongTile extends ConsumerWidget {
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(width: 4),
+                SongMenuButton(song: song, playlist: playlist),
               ],
             ),
           ),

@@ -13,6 +13,9 @@ import '../widgets/album_card.dart';
 import '../widgets/paged_sliver.dart';
 import 'library_page.dart';
 import 'playlists_page.dart';
+import 'playlist_detail_page.dart';
+import '../providers/playlist_providers.dart';
+import '../widgets/playlist_widgets.dart';
 import 'upload_song_page.dart';
 import '../../../reading_book/presentation/pages/reading_book_page.dart';
 import '../../../admin/presentation/pages/admin_dashboard_page.dart';
@@ -33,13 +36,15 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage> {
   String _selected = 'Home';
 
+  /// Navigator per tab: halaman detail (playlist, album, …) terbuka di area
+  /// konten sehingga sidebar/bottom nav dan pemutar tetap terlihat.
+  final _navKeys = <String, GlobalKey<NavigatorState>>{};
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authStateProvider).value;
     final isOffline = ref.watch(isOfflineModeProvider);
-    final isAdmin = user?.role == 'admin';
-    final canUpload = (isAdmin || user?.isVerified == true) && !isOffline;
-    final showAdmin = isAdmin && !isOffline;
+    final showAdmin = user?.role == 'admin' && !isOffline;
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= Breakpoints.rail;
 
@@ -52,57 +57,76 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
     });
 
-    // Bottom nav maksimal 5 item: di HP, Users dibuka dari tombol di header Home.
-    final List<_Dest> dests = [
-      if (!isOffline)
-        (
-          icon: Icons.home_outlined,
-          selected: Icons.home_rounded,
-          label: 'Home',
-          page: _HomeContent(
-            canUpload: canUpload,
-            showAdmin: showAdmin && !wide,
-          ),
-        ),
-      (
-        icon: Icons.library_music_outlined,
-        selected: Icons.library_music_rounded,
-        label: 'Library',
-        page: const LibraryPage(),
-      ),
-      (
-        icon: Icons.queue_music_outlined,
-        selected: Icons.queue_music_rounded,
-        label: 'Playlist',
-        page: const PlaylistsPage(),
-      ),
-      (
-        icon: Icons.menu_book_outlined,
-        selected: Icons.menu_book_rounded,
-        label: 'Baca',
-        page: const ReadingBookPage(),
-      ),
-      if (showAdmin && wide)
-        (
-          icon: Icons.group_outlined,
-          selected: Icons.group_rounded,
-          label: 'Users',
-          page: const AdminDashboardPage(),
-        ),
-      if (!isOffline)
-        (
-          icon: Icons.person_outline_rounded,
-          selected: Icons.person_rounded,
-          label: 'Profil',
-          page: const ProfilePage(),
-        ),
-    ];
-    var index = dests.indexWhere((d) => d.label == _selected);
-    // Tab yang hilang (mis. masuk mode offline) → jatuh ke Library.
-    if (index < 0) {
-      index = max(0, dests.indexWhere((d) => d.label == 'Library'));
-    }
+    // Bottom nav maksimal 5 item: di HP, Users dibuka dari tombol di header Home
+    // dan musik perangkat dari Koleksi.
+    final List<_Dest> dests = isOffline
+        ? [
+            (
+              icon: Icons.phone_android_outlined,
+              selected: Icons.phone_android_rounded,
+              label: 'Perangkat',
+              page: const LibraryPage(),
+            ),
+            (
+              icon: Icons.menu_book_outlined,
+              selected: Icons.menu_book_rounded,
+              label: 'Baca',
+              page: const ReadingBookPage(),
+            ),
+          ]
+        : [
+            (
+              icon: Icons.home_outlined,
+              selected: Icons.home_rounded,
+              label: 'Home',
+              page: const _HomeContent(),
+            ),
+            (
+              icon: Icons.search_rounded,
+              selected: Icons.manage_search_rounded,
+              label: 'Cari',
+              page: const SearchPage(),
+            ),
+            (
+              icon: Icons.library_music_outlined,
+              selected: Icons.library_music_rounded,
+              label: 'Koleksi',
+              page: const CollectionPage(),
+            ),
+            (
+              icon: Icons.menu_book_outlined,
+              selected: Icons.menu_book_rounded,
+              label: 'Baca',
+              page: const ReadingBookPage(),
+            ),
+            if (showAdmin && wide)
+              (
+                icon: Icons.group_outlined,
+                selected: Icons.group_rounded,
+                label: 'Users',
+                page: const AdminDashboardPage(),
+              ),
+            (
+              icon: Icons.person_outline_rounded,
+              selected: Icons.person_rounded,
+              label: 'Profil',
+              page: const ProfilePage(),
+            ),
+          ];
+    // Tab yang hilang (mis. masuk mode offline) → tab pertama.
+    final index = max(0, dests.indexWhere((d) => d.label == _selected));
+    final dest = dests[index];
+    final navKey = _navKeys.putIfAbsent(
+      dest.label,
+      GlobalKey<NavigatorState>.new,
+    );
+
     void select(int i) {
+      if (i == index) {
+        // Ketuk tab aktif → kembali ke halaman awalnya.
+        navKey.currentState?.popUntil((r) => r.isFirst);
+        return;
+      }
       // Kembali ke Home → muat ulang rekomendasi dari riwayat putar terbaru.
       if (dests[i].label == 'Home') ref.invalidate(homeFeedProvider);
       setState(() => _selected = dests[i].label);
@@ -111,60 +135,41 @@ class _HomePageState extends ConsumerState<HomePage> {
     final content = Column(
       children: [
         if (isOffline) const _OfflineBanner(),
-        Expanded(child: dests[index].page),
-        const MiniPlayer(),
+        Expanded(
+          child: NavigatorPopHandler(
+            onPopWithResult: (_) => navKey.currentState?.maybePop(),
+            child: Navigator(
+              key: navKey,
+              onGenerateRoute: (_) =>
+                  MaterialPageRoute(builder: (_) => dest.page),
+            ),
+          ),
+        ),
       ],
     );
 
-    final extended = width >= 1200;
     return Scaffold(
-      body: wide
-          ? Row(
-              children: [
-                NavigationRail(
-                  extended: extended,
-                  minExtendedWidth: 220,
-                  selectedIndex: index,
-                  onDestinationSelected: select,
-                  labelType: extended
-                      ? NavigationRailLabelType.none
-                      : NavigationRailLabelType.all,
-                  leading: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 20, 8, 24),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const ClipOval(
-                          child: Image(
-                            image: AssetImage('assets/images/logo_round.png'),
-                            width: 40,
-                            height: 40,
-                          ),
-                        ),
-                        if (extended) ...[
-                          const SizedBox(width: 12),
-                          Text(
-                            'Beatify',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  destinations: [
-                    for (final d in dests)
-                      NavigationRailDestination(
-                        icon: Icon(d.icon),
-                        selectedIcon: Icon(d.selected),
-                        label: Text(d.label),
+      body: Column(
+        children: [
+          Expanded(
+            child: wide
+                ? Row(
+                    children: [
+                      _Sidebar(
+                        dests: dests,
+                        selected: index,
+                        onSelect: select,
+                        navigator: navKey,
+                        showLibrary: !isOffline,
                       ),
-                  ],
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: content),
-              ],
-            )
-          : content,
+                      Expanded(child: content),
+                    ],
+                  )
+                : content,
+          ),
+          const MiniPlayer(),
+        ],
+      ),
       bottomNavigationBar: wide
           ? null
           : NavigationBar(
@@ -183,13 +188,163 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
+/// Sidebar layar lebar: menu utama, Buat Playlist, Lagu Disukai, daftar playlist.
+class _Sidebar extends ConsumerWidget {
+  const _Sidebar({
+    required this.dests,
+    required this.selected,
+    required this.onSelect,
+    required this.navigator,
+    required this.showLibrary,
+  });
+
+  final List<_Dest> dests;
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final GlobalKey<NavigatorState> navigator;
+  final bool showLibrary;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    void push(Widget page) =>
+        navigator.currentState?.push(MaterialPageRoute(builder: (_) => page));
+    final playlists = showLibrary
+        ? ref.watch(playlistsProvider).valueOrNull ?? const []
+        : const [];
+
+    Widget item({
+      required Widget leading,
+      required String label,
+      required VoidCallback onTap,
+      bool active = false,
+    }) => InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            SizedBox.square(dimension: 26, child: Center(child: leading)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? AppColors.text : AppColors.textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Container(
+      width: 240,
+      color: AppColors.sidebar,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: SafeArea(
+        right: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 24, 12, 20),
+              child: Row(
+                children: [
+                  const ClipOval(
+                    child: Image(
+                      image: AssetImage('assets/images/logo_round.png'),
+                      width: 36,
+                      height: 36,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Beatify',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ],
+              ),
+            ),
+            for (final (i, d) in dests.indexed)
+              item(
+                leading: Icon(
+                  i == selected ? d.selected : d.icon,
+                  color: i == selected ? AppColors.text : AppColors.textMuted,
+                ),
+                label: d.label,
+                active: i == selected,
+                onTap: () => onSelect(i),
+              ),
+            if (showLibrary) ...[
+              const SizedBox(height: 24),
+              item(
+                leading: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: AppColors.textMuted,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    size: 20,
+                    color: AppColors.sidebar,
+                  ),
+                ),
+                label: 'Buat Playlist',
+                onTap: () async {
+                  final p = await createPlaylist(context, ref, open: false);
+                  if (p != null) push(PlaylistDetailPage(playlistId: p.id));
+                },
+              ),
+              item(
+                leading: const LikedCover(size: 24, radius: 3),
+                label: 'Lagu Disukai',
+                onTap: () => push(const LikedSongsPage()),
+              ),
+              const Divider(height: 24, indent: 12, endIndent: 12),
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (final p in playlists)
+                      InkWell(
+                        onTap: () => push(PlaylistDetailPage(playlistId: p.id)),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          child: Text(
+                            p.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: AppColors.textMuted),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ] else
+              const Spacer(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Jumlah album yang tampil di Home; sisanya di halaman Semua album.
 const _homeAlbums = 12;
 
 class _HomeContent extends ConsumerWidget {
-  const _HomeContent({required this.canUpload, required this.showAdmin});
-  final bool canUpload;
-  final bool showAdmin;
+  const _HomeContent();
 
   String _greeting() {
     final hour = DateTime.now().hour;
@@ -204,12 +359,16 @@ class _HomeContent extends ConsumerWidget {
     final songs = ref.watch(songsPageProvider(''));
     final albums = ref.watch(albumsPageProvider(''));
     final user = ref.watch(authStateProvider).value;
+    final isAdmin = user?.role == 'admin';
+    final canUpload = isAdmin || user?.isVerified == true;
     final width = MediaQuery.sizeOf(context).width;
+    final showAdmin = isAdmin && width < Breakpoints.rail;
     final pad = width >= Breakpoints.tablet ? 32.0 : 16.0;
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(homeFeedProvider);
+        ref.invalidate(playlistsProvider);
         refreshCatalog(ref.invalidate);
       },
       child: CustomScrollView(
@@ -236,13 +395,6 @@ class _HomeContent extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                         ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Cari',
-                      icon: const Icon(Icons.search_rounded),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const SearchPage()),
                       ),
                     ),
                     if (showAdmin)
@@ -273,6 +425,10 @@ class _HomeContent extends ConsumerWidget {
                 ),
               ),
             ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(pad, 16, pad, 0),
+            sliver: const _QuickAccess(),
           ),
           ...?ref
               .watch(homeFeedProvider)
@@ -365,6 +521,118 @@ class _HomeContent extends ConsumerWidget {
   void _openUpload(BuildContext context) => Navigator.of(
     context,
   ).push(MaterialPageRoute(builder: (_) => const UploadSongPage()));
+}
+
+/// Akses cepat ala "Selamat siang": Lagu Disukai + playlist terbaru.
+class _QuickAccess extends ConsumerWidget {
+  const _QuickAccess();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final width = MediaQuery.sizeOf(context).width;
+    final liked = ref.watch(likedSongsProvider).valueOrNull ?? const [];
+    final playlists = ref.watch(playlistsProvider).valueOrNull ?? const [];
+    final shown = playlists.reversed.take(5).toList();
+    void push(Widget page) =>
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
+    final tiles = <Widget>[
+      _QuickTile(
+        cover: const LikedCover(radius: 0),
+        title: 'Lagu Disukai',
+        songs: liked,
+        onTap: () => push(const LikedSongsPage()),
+      ),
+      for (final p in shown)
+        _QuickTile(
+          cover: PlaylistCover(playlist: p, radius: 0),
+          title: p.name,
+          songs: p.songs,
+          onTap: () => openPlaylist(context, p.id),
+        ),
+      if (shown.length < 5)
+        _QuickTile(
+          cover: Container(
+            color: AppColors.surfaceHigh,
+            child: const Icon(Icons.add_rounded, color: AppColors.text),
+          ),
+          title: 'Buat playlist',
+          songs: const [],
+          onTap: () => createPlaylist(context, ref),
+        ),
+    ];
+    final wide = width >= Breakpoints.rail;
+    return SliverGrid.count(
+      crossAxisCount: width >= 1200 ? 3 : 2,
+      mainAxisSpacing: wide ? 16 : 8,
+      crossAxisSpacing: wide ? 16 : 8,
+      childAspectRatio: wide ? 5 : 3.2,
+      children: tiles,
+    );
+  }
+}
+
+class _QuickTile extends ConsumerStatefulWidget {
+  const _QuickTile({
+    required this.cover,
+    required this.title,
+    required this.songs,
+    required this.onTap,
+  });
+  final Widget cover;
+  final String title;
+  final List<SongEntity> songs;
+  final VoidCallback onTap;
+
+  @override
+  ConsumerState<_QuickTile> createState() => _QuickTileState();
+}
+
+class _QuickTileState extends ConsumerState<_QuickTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _hover ? AppColors.surfaceHigh : AppColors.surface,
+      borderRadius: BorderRadius.circular(6),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: widget.onTap,
+        onHover: (h) => setState(() => _hover = h),
+        child: Row(
+          children: [
+            AspectRatio(aspectRatio: 1, child: widget.cover),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                widget.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.text,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (_hover && widget.songs.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: IconButton.filled(
+                  tooltip: 'Putar',
+                  onPressed: () => ref
+                      .read(audioPlayerControllerProvider)
+                      .playQueue(widget.songs, 0),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                ),
+              )
+            else
+              const SizedBox(width: 8),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SectionHeader extends StatelessWidget {

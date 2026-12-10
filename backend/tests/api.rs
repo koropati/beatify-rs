@@ -1520,6 +1520,112 @@ async fn playlists_flow(db: PgPool) {
             .unwrap()
             .starts_with(BASE)
     );
+
+    // Nama kosong ditolak saat membuat maupun mengganti nama.
+    let r = t
+        .call(
+            "POST",
+            "/api/playlists",
+            Some(&u),
+            Some(json!({"name": "  "})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Playlist name is required")
+    );
+    let url = format!("/api/playlists/{pid}");
+    let r = t
+        .call("PUT", &url, Some(&u), Some(json!({"name": ""})))
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = t
+        .call("PUT", &url, Some(&u), Some(json!({"name": " Favorit "})))
+        .await;
+    assert_eq!(
+        (
+            r.json()["name"].as_str(),
+            r.json()["songs"].as_array().unwrap().len()
+        ),
+        (Some("Favorit"), 2)
+    );
+    let r = t
+        .call("PUT", &url, Some(&a), Some(json!({"name": "x"})))
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Hapus lagu dari playlist (idempoten).
+    let song_url = format!("/api/playlists/{pid}/songs/{s2}");
+    let r = t.call("DELETE", &song_url, Some(&u), None).await;
+    assert_eq!(r.json()["songs"].as_array().unwrap().len(), 1);
+    let r = t.call("DELETE", &song_url, Some(&u), None).await;
+    assert_eq!(r.json()["songs"][0]["title"], "A");
+    assert_eq!(
+        t.call("DELETE", &song_url, Some(&a), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Hapus playlist: hanya pemilik.
+    assert_eq!(
+        t.call("DELETE", &url, Some(&a), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let r = t.call("DELETE", &url, Some(&u), None).await;
+    assert_eq!(r.json()["message"], "Playlist deleted successfully");
+    assert_eq!(
+        t.call("DELETE", &url, Some(&u), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let mine = t.get("/api/playlists", Some(&u)).await.json();
+    assert_eq!(mine.as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test]
+async fn liked_songs_flow(db: PgPool) {
+    let t = setup(db).await;
+    let (a, u) = t.admin_and_user().await;
+    assert_eq!(
+        t.get("/api/me/liked", None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let s1 = t.upload_song(&a, "A", None).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let s2 = t.upload_song(&a, "B", None).await.json()["id"]
+        .as_i64()
+        .unwrap();
+    let like = |sid: i64, method: &'static str| {
+        let (t, u) = (&t, u.clone());
+        async move {
+            t.call(method, &format!("/api/songs/{sid}/like"), Some(&u), None)
+                .await
+        }
+    };
+    assert_eq!(like(s1, "PUT").await.json()["message"], "Song liked");
+    like(s2, "PUT").await;
+    like(s1, "PUT").await; // idempoten
+    assert_eq!(like(999, "PUT").await.status, StatusCode::NOT_FOUND);
+
+    let titles = |v: Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let liked = t.get("/api/me/liked", Some(&u)).await.json();
+    assert_eq!(titles(liked.clone()), ["B", "A"]); // terbaru dulu
+    assert!(liked[0]["file_url"].as_str().unwrap().starts_with(BASE));
+    assert_eq!(t.get("/api/me/liked", Some(&a)).await.json(), json!([]));
+
+    assert_eq!(like(s2, "DELETE").await.json()["message"], "Song unliked");
+    like(s2, "DELETE").await; // idempoten
+    assert_eq!(titles(t.get("/api/me/liked", Some(&u)).await.json()), ["A"]);
+
+    // Lagu dihapus admin → hilang dari Lagu Disukai.
+    t.call("DELETE", &format!("/api/admin/songs/{s1}"), Some(&a), None)
+        .await;
+    assert_eq!(t.get("/api/me/liked", Some(&u)).await.json(), json!([]));
 }
 
 // ---------- Admin: lagu ----------
