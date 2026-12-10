@@ -13,18 +13,17 @@ class LocalPlaylistModel extends LocalPlaylistEntity {
   factory LocalPlaylistModel.fromMap(
     Map<String, dynamic> map, {
     List<SongEntity> songs = const [],
-  }) =>
-      LocalPlaylistModel(
-        id: map['id'] as int,
-        name: map['name'] as String,
-        coverImagePath: map['cover_image_path'] as String?,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
-        songs: songs,
-      );
+  }) => LocalPlaylistModel(
+    id: map['id'] as int,
+    name: map['name'] as String,
+    coverImagePath: map['cover_image_path'] as String?,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
+    songs: songs,
+  );
 
   Map<String, dynamic> toInsertMap() => {
-        'name': name,
-        'cover_image_path': coverImagePath,
-        'created_at': createdAt.millisecondsSinceEpoch,
-      };
+    'name': name,
+    'cover_image_path': coverImagePath,
+    'created_at': createdAt.millisecondsSinceEpoch,
+  };
 }

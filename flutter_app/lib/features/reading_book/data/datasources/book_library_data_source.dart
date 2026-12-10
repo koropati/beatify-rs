@@ -23,23 +23,26 @@ class BookLibraryDataSourceImpl implements BookLibraryDataSource {
   }
 
   @override
-  Future<BookModel> add({required String filePath, required String title}) async {
+  Future<BookModel> add({
+    required String filePath,
+    required String title,
+  }) async {
     final db = await _db;
     final now = DateTime.now().millisecondsSinceEpoch;
-    final id = await db.insert(
-      'books',
-      {
-        'file_path': filePath,
-        'title': title,
-        'is_favorite': 0,
-        'last_page': 0,
-        'added_at': now,
-      },
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+    final id = await db.insert('books', {
+      'file_path': filePath,
+      'title': title,
+      'is_favorite': 0,
+      'last_page': 0,
+      'added_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
     if (id == 0) {
       // Already present (UNIQUE file_path) — return the existing row.
-      final rows = await db.query('books', where: 'file_path = ?', whereArgs: [filePath]);
+      final rows = await db.query(
+        'books',
+        where: 'file_path = ?',
+        whereArgs: [filePath],
+      );
       return BookModel.fromMap(rows.first);
     }
     return BookModel(

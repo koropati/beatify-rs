@@ -15,7 +15,8 @@ final localPlaylistDataSourceProvider = Provider<LocalPlaylistDataSource>(
 );
 
 final localPlaylistRepositoryProvider = Provider<LocalPlaylistRepository>(
-  (ref) => LocalPlaylistRepositoryImpl(ref.read(localPlaylistDataSourceProvider)),
+  (ref) =>
+      LocalPlaylistRepositoryImpl(ref.read(localPlaylistDataSourceProvider)),
 );
 
 final getLocalPlaylistsUseCaseProvider = Provider<GetLocalPlaylists>(
@@ -38,11 +39,16 @@ final addSongToPlaylistUseCaseProvider = Provider<AddSongToLocalPlaylist>(
   (ref) => AddSongToLocalPlaylist(ref.read(localPlaylistRepositoryProvider)),
 );
 
-final removeSongFromPlaylistUseCaseProvider = Provider<RemoveSongFromLocalPlaylist>(
-  (ref) => RemoveSongFromLocalPlaylist(ref.read(localPlaylistRepositoryProvider)),
-);
+final removeSongFromPlaylistUseCaseProvider =
+    Provider<RemoveSongFromLocalPlaylist>(
+      (ref) => RemoveSongFromLocalPlaylist(
+        ref.read(localPlaylistRepositoryProvider),
+      ),
+    );
 
-final localPlaylistsProvider = FutureProvider<List<LocalPlaylistEntity>>((ref) async {
+final localPlaylistsProvider = FutureProvider<List<LocalPlaylistEntity>>((
+  ref,
+) async {
   final result = await ref.read(getLocalPlaylistsUseCaseProvider).call();
   return result.fold((e) => throw e, (p) => p);
 });

@@ -60,45 +60,39 @@ class LocalSongOverrideDataSourceImpl implements LocalSongOverrideDataSource {
       savedCover = await _saveCover(coverImagePath);
     }
 
-    await db.insert(
-      'local_song_overrides',
-      {
-        'song_id': songId,
-        'title': title ?? existing?.title,
-        'artist': artist ?? existing?.artist,
-        'album': album ?? existing?.album,
-        'cover_image_path': savedCover,
-        'backend_song_id': existing?.backendSongId,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('local_song_overrides', {
+      'song_id': songId,
+      'title': title ?? existing?.title,
+      'artist': artist ?? existing?.artist,
+      'album': album ?? existing?.album,
+      'cover_image_path': savedCover,
+      'backend_song_id': existing?.backendSongId,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
   Future<void> setBackendSongId(String songId, int backendSongId) async {
     final db = await _db;
     final existing = await getById(songId);
-    await db.insert(
-      'local_song_overrides',
-      {
-        'song_id': songId,
-        'title': existing?.title,
-        'artist': existing?.artist,
-        'album': existing?.album,
-        'cover_image_path': existing?.coverImagePath,
-        'backend_song_id': backendSongId,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('local_song_overrides', {
+      'song_id': songId,
+      'title': existing?.title,
+      'artist': existing?.artist,
+      'album': existing?.album,
+      'cover_image_path': existing?.coverImagePath,
+      'backend_song_id': backendSongId,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<String> _saveCover(String sourcePath) async {
     final appDir = await getApplicationDocumentsDirectory();
     final dir = Directory('${appDir.path}/song_covers');
     if (!await dir.exists()) await dir.create(recursive: true);
-    final ext = sourcePath.contains('.') ? '.${sourcePath.split('.').last}' : '.jpg';
+    final ext = sourcePath.contains('.')
+        ? '.${sourcePath.split('.').last}'
+        : '.jpg';
     final dest = '${dir.path}/${DateTime.now().millisecondsSinceEpoch}$ext';
     await File(sourcePath).copy(dest);
     return dest;

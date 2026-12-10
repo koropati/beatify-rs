@@ -23,7 +23,9 @@ class LocalPlaylistRepositoryImpl implements LocalPlaylistRepository {
     String? coverImagePath,
   }) async {
     try {
-      return Right(await _source.createPlaylist(name, coverImagePath: coverImagePath));
+      return Right(
+        await _source.createPlaylist(name, coverImagePath: coverImagePath),
+      );
     } catch (e) {
       return Left(Exception(e.toString()));
     }
@@ -36,7 +38,11 @@ class LocalPlaylistRepositoryImpl implements LocalPlaylistRepository {
     String? coverImagePath,
   }) async {
     try {
-      await _source.updatePlaylist(id, name: name, coverImagePath: coverImagePath);
+      await _source.updatePlaylist(
+        id,
+        name: name,
+        coverImagePath: coverImagePath,
+      );
       return const Right(unit);
     } catch (e) {
       return Left(Exception(e.toString()));
@@ -54,7 +60,10 @@ class LocalPlaylistRepositoryImpl implements LocalPlaylistRepository {
   }
 
   @override
-  Future<Either<Exception, Unit>> addSong(int playlistId, SongEntity song) async {
+  Future<Either<Exception, Unit>> addSong(
+    int playlistId,
+    SongEntity song,
+  ) async {
     try {
       await _source.addSong(playlistId, song);
       return const Right(unit);
@@ -64,7 +73,10 @@ class LocalPlaylistRepositoryImpl implements LocalPlaylistRepository {
   }
 
   @override
-  Future<Either<Exception, Unit>> removeSong(int playlistId, String songId) async {
+  Future<Either<Exception, Unit>> removeSong(
+    int playlistId,
+    String songId,
+  ) async {
     try {
       await _source.removeSong(playlistId, songId);
       return const Right(unit);

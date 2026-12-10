@@ -11,6 +11,9 @@ class UploadLocalSongToPublic {
     SongEntity song, {
     String? coverImagePath,
   }) {
-    return repository.uploadLocalSongToPublic(song, coverImagePath: coverImagePath);
+    return repository.uploadLocalSongToPublic(
+      song,
+      coverImagePath: coverImagePath,
+    );
   }
 }

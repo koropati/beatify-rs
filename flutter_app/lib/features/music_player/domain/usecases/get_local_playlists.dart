@@ -5,5 +5,6 @@ import '../repositories/local_playlist_repository.dart';
 class GetLocalPlaylists {
   final LocalPlaylistRepository _repo;
   GetLocalPlaylists(this._repo);
-  Future<Either<Exception, List<LocalPlaylistEntity>>> call() => _repo.getPlaylists();
+  Future<Either<Exception, List<LocalPlaylistEntity>>> call() =>
+      _repo.getPlaylists();
 }

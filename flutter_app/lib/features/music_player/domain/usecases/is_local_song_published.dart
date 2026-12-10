@@ -12,8 +12,10 @@ class IsLocalSongPublished {
     if (backendSongId != null) return true;
     final title = song.title.trim().toLowerCase();
     final artist = song.artist.trim().toLowerCase();
-    return onlineSongs.any((s) =>
-        s.title.trim().toLowerCase() == title &&
-        s.artist.trim().toLowerCase() == artist);
+    return onlineSongs.any(
+      (s) =>
+          s.title.trim().toLowerCase() == title &&
+          s.artist.trim().toLowerCase() == artist,
+    );
   }
 }

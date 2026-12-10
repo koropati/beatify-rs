@@ -26,7 +26,9 @@ class LocalPlaylistEntity {
     return LocalPlaylistEntity(
       id: id ?? this.id,
       name: name ?? this.name,
-      coverImagePath: clearCover ? null : (coverImagePath ?? this.coverImagePath),
+      coverImagePath: clearCover
+          ? null
+          : (coverImagePath ?? this.coverImagePath),
       createdAt: createdAt ?? this.createdAt,
       songs: songs ?? this.songs,
     );

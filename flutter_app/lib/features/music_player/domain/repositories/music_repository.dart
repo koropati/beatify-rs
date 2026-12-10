@@ -16,5 +16,6 @@ abstract class MusicRepository {
     SongEntity song, {
     String? coverImagePath,
   });
-  Future<Either<Exception, List<LocalSongOverrideEntity>>> getLocalSongOverrides();
+  Future<Either<Exception, List<LocalSongOverrideEntity>>>
+  getLocalSongOverrides();
 }
