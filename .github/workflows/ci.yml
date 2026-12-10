@@ -78,8 +78,12 @@ jobs:
       - run: cargo build --release --locked
       - name: Build Flutter web
         working-directory: flutter_app
-        # BUILD_ID: penanda cache per build (lihat web/flutter_bootstrap.js).
-        run: flutter pub get && flutter build web --release --web-define=BUILD_ID=${GITHUB_SHA::8}
+        # BUILD_ID: main.dart.js + assets/ dipindah ke b/<BUILD_ID>/ agar cache
+        # Cloudflare/browser tidak menyajikan versi lama (lihat web/flutter_bootstrap.js).
+        run: |
+          ID=${GITHUB_SHA::8}
+          flutter pub get && flutter build web --release --web-define=BUILD_ID=$ID
+          mkdir -p build/web/b/$ID && mv build/web/main.dart.js* build/web/assets build/web/b/$ID/
       - name: Lampirkan binary + web ke rilis
         env:
           GH_TOKEN: ${{ github.token }}
