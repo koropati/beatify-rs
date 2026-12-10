@@ -9,7 +9,9 @@ async fn main() -> anyhow::Result<()> {
     // Tanpa warna ANSI saat ditulis ke journald.
     tracing_subscriber::fmt()
         .with_target(false)
-        .with_ansi(std::io::stdout().is_terminal())
+        .with_ansi(std::io::stderr().is_terminal())
+        // Log ke stderr: stdout perintah CLI (create-admin dsb.) dibaca installer.
+        .with_writer(std::io::stderr)
         .init();
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
     let db = beatify::connect(&env("DATABASE_URL", "postgres://beatify@localhost/beatify")).await?;
@@ -34,6 +36,15 @@ async fn main() -> anyhow::Result<()> {
                 }
             );
         }
+        // Pemulihan akses: ganti sandi user yang sudah ada.
+        Some("reset-password") => {
+            let need = |k: &str| std::env::var(k).with_context(|| format!("{k} wajib diisi"));
+            let changed =
+                beatify::reset_password(&db, &need("ADMIN_USERNAME")?, &need("ADMIN_PASSWORD")?)
+                    .await?;
+            anyhow::ensure!(changed, "user tidak ditemukan");
+            println!("Sandi diganti.");
+        }
         None | Some("serve") => {
             let cfg = Config::from_env()?;
             std::fs::create_dir_all(&cfg.media_dir).context("MEDIA_DIR tidak bisa dibuat")?;
@@ -49,7 +60,9 @@ async fn main() -> anyhow::Result<()> {
                 .await?;
         }
         Some(other) => {
-            anyhow::bail!("perintah tidak dikenal: {other} (pakai: serve | create-admin)")
+            anyhow::bail!(
+                "perintah tidak dikenal: {other} (pakai: serve | create-admin | reset-password)"
+            )
         }
     }
     Ok(())

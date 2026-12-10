@@ -273,3 +273,13 @@ pub async fn create_admin(
         .await?;
     Ok(true)
 }
+
+/// Ganti sandi user (perintah CLI `reset-password`). false bila user tidak ada.
+pub async fn reset_password(db: &PgPool, username: &str, password: &str) -> anyhow::Result<bool> {
+    let done = sqlx::query("UPDATE users SET hashed_password = $1 WHERE username = $2")
+        .bind(auth::hash_password(password.to_string()).await)
+        .bind(username)
+        .execute(db)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}

@@ -317,6 +317,29 @@ async fn create_admin_only_once(db: PgPool) {
     assert_eq!(r.json()["role"], "user");
 }
 
+#[sqlx::test]
+async fn reset_password_cli(db: PgPool) {
+    let t = setup(db).await;
+    beatify::create_admin(&t.state.db, "root", "root@test.com", "lupa")
+        .await
+        .unwrap();
+    assert!(
+        beatify::reset_password(&t.state.db, "root", "baru")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !beatify::reset_password(&t.state.db, "ghost", "x")
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        t.login("root", "lupa").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(t.login("root", "baru").await.status, StatusCode::OK);
+}
+
 #[test]
 fn config_from_env() {
     // Satu test untuk semua variabel env supaya tidak balapan dengan test lain.

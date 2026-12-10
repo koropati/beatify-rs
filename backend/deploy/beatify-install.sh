@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pasang / perbarui Beatify (API + web) di home server (Debian 13). Aman dijalankan ulang.
-#   sudo bash ~/beatify-rs/backend/deploy/beatify-install.sh
+#   sudo bash ~/beatify-rs/backend/deploy/beatify-install.sh                 (pasang / update)
+#   sudo bash ~/beatify-rs/backend/deploy/beatify-install.sh --reset-admin   (+ sandi admin baru)
 # Yang dipasang:
 #   - PostgreSQL: role + database `beatify` (login peer lewat unix socket, tanpa password)
 #   - user sistem `beatify`, binary + web di /opt/beatify, media di /var/lib/beatify
@@ -66,21 +67,26 @@ for _ in $(seq 20); do curl -fs -o /dev/null "http://127.0.0.1:$PORT/" && break;
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" || { journalctl -u beatify -n 40 --no-pager; exit 1; }
 systemctl enable -q --now beatify-update.timer
 
-say "5/7 Admin awal (hanya bila belum ada admin)"
+say "5/7 Admin awal (hanya bila belum ada admin; --reset-admin = buat sandi admin baru)"
 PASS="Bt$(openssl rand -hex 8)"
+CMD=create-admin
+[[ " $* " == *" --reset-admin "* ]] && CMD=reset-password
 OUT=$(systemd-run --quiet --wait --pipe --collect -p User=beatify -p EnvironmentFile="$ETC/env" \
   -p StateDirectory=beatify -p WorkingDirectory=/var/lib/beatify \
   -E ADMIN_USERNAME=admin -E ADMIN_EMAIL=admin@satriakode.web.id -E ADMIN_PASSWORD="$PASS" \
-  "$APP/beatify" create-admin)
+  "$APP/beatify" "$CMD")
 echo "$OUT"
-if [[ $OUT == "Admin dibuat." ]]; then
+if grep -qxE 'Admin dibuat\.|Sandi diganti\.' <<<"$OUT"; then
   ( umask 077; cat > "$CREDS" <<TXT
-Kredensial awal Beatify — $(date -Is). Login, ganti sandi, lalu hapus file ini.
+Kredensial admin Beatify — $(date -Is). Login, ganti sandi, lalu hapus file ini.
 Web   : https://$WEB_HOST
 API   : https://$API_HOST
 Admin : admin / $PASS
 TXT
   )
+else
+  # Admin sudah ada: file kredensial lama (bila ada) mungkin tidak berlaku lagi.
+  echo "Lupa sandi admin? Jalankan ulang dengan --reset-admin."
 fi
 unset PASS
 

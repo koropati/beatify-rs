@@ -60,4 +60,5 @@ sudo bash ~/beatify-rs/backend/deploy/beatify-install.sh
 | Log | `journalctl -u beatify -f`, `journalctl -u beatify-update` |
 | Versi terpasang | `/opt/beatify/VERSION` |
 | Deploy manual sekarang | `sudo systemctl start beatify-update` |
+| Lupa sandi admin | `sudo bash ~/beatify-rs/backend/deploy/beatify-install.sh --reset-admin` |
 | Publik | API `beatify-api.satriakode.web.id` → `127.0.0.1:8100`, web `beatify.satriakode.web.id` → `127.0.0.1:8101` (Cloudflare Tunnel `homelab`) |
