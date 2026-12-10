@@ -65,8 +65,11 @@ class ProfilePage extends ConsumerWidget {
                                     color: Color(0xFF1DB954),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.camera_alt,
-                                      size: 16, color: Colors.black),
+                                  child: const Icon(
+                                    Icons.camera_alt,
+                                    size: 16,
+                                    color: Colors.black,
+                                  ),
                                 ),
                               ),
                             ],
@@ -78,7 +81,11 @@ class ProfilePage extends ConsumerWidget {
                 ),
                 title: Text(
                   user.username,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
                 ),
               ),
               SliverToBoxAdapter(
@@ -89,10 +96,20 @@ class ProfilePage extends ConsumerWidget {
                     children: [
                       Text(
                         user.username,
-                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white),
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
                       ),
                       const SizedBox(height: 4),
-                      Text(user.email, style: const TextStyle(fontSize: 14, color: Color(0xFFB3B3B3))),
+                      Text(
+                        user.email,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFFB3B3B3),
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       _RoleBadge(role: user.role, isVerified: user.isVerified),
                       const SizedBox(height: 40),
@@ -130,8 +147,15 @@ class ProfilePage extends ConsumerWidget {
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: const StadiumBorder(),
                           ),
-                          onPressed: () => ref.read(authStateProvider.notifier).logout(),
-                          child: const Text('Log out', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                          onPressed: () =>
+                              ref.read(authStateProvider.notifier).logout(),
+                          child: const Text(
+                            'Log out',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 32),
@@ -142,16 +166,24 @@ class ProfilePage extends ConsumerWidget {
             ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF1DB954))),
-        error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: Colors.white))),
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+        ),
+        error: (e, _) => Center(
+          child: Text('Error: $e', style: const TextStyle(color: Colors.white)),
+        ),
       ),
     );
   }
 
   Future<void> _pickAndUploadPhoto(BuildContext context, WidgetRef ref) async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.image);
-    final path = result?.files.single.path;
-    if (path == null) return;
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      withData: true,
+    );
+    final file = result?.files.single;
+    final bytes = file?.bytes;
+    if (file == null || bytes == null) return;
     if (!context.mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
@@ -162,7 +194,9 @@ class ProfilePage extends ConsumerWidget {
         child: CircularProgressIndicator(color: Color(0xFF1DB954)),
       ),
     );
-    final upload = await ref.read(authStateProvider.notifier).uploadProfilePicture(path);
+    final upload = await ref
+        .read(authStateProvider.notifier)
+        .uploadProfilePicture(bytes, file.name);
     if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
     upload.fold(
       (e) => messenger.showSnackBar(
@@ -177,14 +211,21 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  void _showEditProfileDialog(BuildContext context, WidgetRef ref, UserEntity user) {
+  void _showEditProfileDialog(
+    BuildContext context,
+    WidgetRef ref,
+    UserEntity user,
+  ) {
     final usernameCtrl = TextEditingController(text: user.username);
     final emailCtrl = TextEditingController(text: user.email);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF282828),
-        title: const Text('Edit Profile', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Edit Profile',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -196,7 +237,10 @@ class ProfilePage extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFFB3B3B3))),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Color(0xFFB3B3B3)),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -216,14 +260,17 @@ class ProfilePage extends ConsumerWidget {
                 return;
               }
               Navigator.pop(ctx);
-              final result = await ref.read(authStateProvider.notifier).updateProfile(
-                    username,
-                    email: emailChanged ? email : null,
-                  );
+              final result = await ref
+                  .read(authStateProvider.notifier)
+                  .updateProfile(username, email: emailChanged ? email : null);
               if (context.mounted) {
                 result.fold(
                   (e) => ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                    SnackBar(
+                      content: Text(
+                        e.toString().replaceFirst('Exception: ', ''),
+                      ),
+                    ),
                   ),
                   (_) => ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -249,21 +296,39 @@ class ProfilePage extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF282828),
-        title: const Text('Change Password', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Change Password',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _DialogTextField(controller: currentCtrl, label: 'Current Password', obscure: true),
+            _DialogTextField(
+              controller: currentCtrl,
+              label: 'Current Password',
+              obscure: true,
+            ),
             const SizedBox(height: 12),
-            _DialogTextField(controller: newCtrl, label: 'New Password', obscure: true),
+            _DialogTextField(
+              controller: newCtrl,
+              label: 'New Password',
+              obscure: true,
+            ),
             const SizedBox(height: 12),
-            _DialogTextField(controller: confirmCtrl, label: 'Confirm New Password', obscure: true),
+            _DialogTextField(
+              controller: confirmCtrl,
+              label: 'Confirm New Password',
+              obscure: true,
+            ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFFB3B3B3))),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Color(0xFFB3B3B3)),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -279,19 +344,24 @@ class ProfilePage extends ConsumerWidget {
               }
               if (newCtrl.text.length < 6) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Password must be at least 6 characters')),
+                  const SnackBar(
+                    content: Text('Password must be at least 6 characters'),
+                  ),
                 );
                 return;
               }
               Navigator.pop(ctx);
-              final result = await ref.read(authStateProvider.notifier).changePassword(
-                    currentCtrl.text,
-                    newCtrl.text,
-                  );
+              final result = await ref
+                  .read(authStateProvider.notifier)
+                  .changePassword(currentCtrl.text, newCtrl.text);
               if (context.mounted) {
                 result.fold(
                   (e) => ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                    SnackBar(
+                      content: Text(
+                        e.toString().replaceFirst('Exception: ', ''),
+                      ),
+                    ),
                   ),
                   (_) => ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -311,7 +381,11 @@ class ProfilePage extends ConsumerWidget {
 }
 
 class _DialogTextField extends StatelessWidget {
-  const _DialogTextField({required this.controller, required this.label, this.obscure = false});
+  const _DialogTextField({
+    required this.controller,
+    required this.label,
+    this.obscure = false,
+  });
   final TextEditingController controller;
   final String label;
   final bool obscure;
@@ -327,7 +401,10 @@ class _DialogTextField extends StatelessWidget {
         labelStyle: const TextStyle(color: Color(0xFF727272)),
         filled: true,
         fillColor: const Color(0xFF3E3E3E),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: BorderSide.none),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide.none,
+        ),
       ),
     );
   }
@@ -353,13 +430,24 @@ class _RoleBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
 
 class _ProfileMenuItem extends StatelessWidget {
-  const _ProfileMenuItem({required this.icon, required this.label, required this.onTap});
+  const _ProfileMenuItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -369,7 +457,10 @@ class _ProfileMenuItem extends StatelessWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon, color: Colors.white, size: 22),
-      title: Text(label, style: const TextStyle(color: Colors.white, fontSize: 15)),
+      title: Text(
+        label,
+        style: const TextStyle(color: Colors.white, fontSize: 15),
+      ),
       trailing: const Icon(Icons.chevron_right, color: Color(0xFFB3B3B3)),
       onTap: onTap,
     );

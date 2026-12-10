@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{FromRequestParts, State},
+    extract::{FromRequest, FromRequestParts, Multipart, Request, State},
     http::{StatusCode, header, request::Parts},
 };
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
@@ -191,10 +191,29 @@ pub struct Token {
     token_type: &'static str,
 }
 
-pub async fn login(
-    State(s): State<AppState>,
-    FormIn(req): FormIn<Login>,
-) -> ApiResult<Json<Token>> {
+/// Seperti OAuth2PasswordRequestForm FastAPI: terima urlencoded maupun multipart
+/// (app Flutter mengirim `FormData` = multipart).
+async fn login_form(s: &AppState, req: Request) -> ApiResult<Login> {
+    let multipart = req
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("multipart/form-data"));
+    if !multipart {
+        return Ok(FormIn::<Login>::from_request(req, s).await?.0);
+    }
+    let mp = Multipart::from_request(req, s)
+        .await
+        .map_err(|e| err(e.status(), e.body_text()))?;
+    let mut parts = crate::media::read_multipart(mp).await?;
+    Ok(Login {
+        username: crate::media::text(crate::media::required(&mut parts, "username")?)?,
+        password: crate::media::text(crate::media::required(&mut parts, "password")?)?,
+    })
+}
+
+pub async fn login(State(s): State<AppState>, req: Request) -> ApiResult<Json<Token>> {
+    let req = login_form(&s, req).await?;
     let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE username = $1")
         .bind(&req.username)
         .fetch_optional(&s.db)

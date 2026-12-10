@@ -6,7 +6,7 @@ abstract class AuthRemoteDataSource {
   Future<UserEntity> register(String username, String email, String password);
   Future<UserEntity> getCurrentUser();
   Future<UserEntity> updateProfile(String username, {String? email});
-  Future<UserEntity> uploadProfilePicture(String filePath);
+  Future<UserEntity> uploadProfilePicture(List<int> bytes, String filename);
   Future<void> changePassword(String currentPassword, String newPassword);
   Future<String?> forgotPassword(String email);
   Future<void> resetPassword(String token, String newPassword);
@@ -32,7 +32,11 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
-  Future<UserEntity> register(String username, String email, String password) async {
+  Future<UserEntity> register(
+    String username,
+    String email,
+    String password,
+  ) async {
     try {
       final response = await dio.post(
         '/auth/register',
@@ -59,10 +63,13 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<UserEntity> updateProfile(String username, {String? email}) async {
     try {
-      final response = await dio.put('/users/me', data: {
-        'username': username,
-        if (email != null && email.isNotEmpty) 'email': email,
-      });
+      final response = await dio.put(
+        '/users/me',
+        data: {
+          'username': username,
+          if (email != null && email.isNotEmpty) 'email': email,
+        },
+      );
       if (response.statusCode == 200) return UserEntity.fromJson(response.data);
       throw Exception("Failed to update profile");
     } on DioException catch (e) {
@@ -71,10 +78,18 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
-  Future<UserEntity> uploadProfilePicture(String filePath) async {
+  Future<UserEntity> uploadProfilePicture(
+    List<int> bytes,
+    String filename,
+  ) async {
     try {
+      // Pakai bytes (bukan path) supaya jalan juga di web, yang tidak punya path file.
       final formData = FormData.fromMap({
-        'file': await MultipartFile.fromFile(filePath),
+        'file': MultipartFile.fromBytes(
+          bytes,
+          filename: filename,
+          contentType: _imageType(filename),
+        ),
       });
       final response = await dio.post('/users/me/picture', data: formData);
       final code = response.statusCode ?? 0;
@@ -86,13 +101,20 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
-  Future<void> changePassword(String currentPassword, String newPassword) async {
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
     try {
-      final response = await dio.put('/users/me/password', data: {
-        'current_password': currentPassword,
-        'new_password': newPassword,
-      });
-      if (response.statusCode != 200) throw Exception("Failed to change password");
+      final response = await dio.put(
+        '/users/me/password',
+        data: {
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+      );
+      if (response.statusCode != 200)
+        throw Exception("Failed to change password");
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error changing password");
     }
@@ -101,24 +123,36 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<String?> forgotPassword(String email) async {
     try {
-      final response = await dio.post('/auth/forgot-password', data: {'email': email});
+      final response = await dio.post(
+        '/auth/forgot-password',
+        data: {'email': email},
+      );
       if (response.statusCode == 200) return response.data['token'] as String?;
       throw Exception("Failed to request password reset");
     } on DioException catch (e) {
-      throw Exception(e.response?.data['detail'] ?? "Error requesting password reset");
+      throw Exception(
+        e.response?.data['detail'] ?? "Error requesting password reset",
+      );
     }
   }
 
   @override
   Future<void> resetPassword(String token, String newPassword) async {
     try {
-      final response = await dio.post('/auth/reset-password', data: {
-        'token': token,
-        'new_password': newPassword,
-      });
-      if (response.statusCode != 200) throw Exception("Failed to reset password");
+      final response = await dio.post(
+        '/auth/reset-password',
+        data: {'token': token, 'new_password': newPassword},
+      );
+      if (response.statusCode != 200)
+        throw Exception("Failed to reset password");
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error resetting password");
     }
   }
+}
+
+/// Backend menolak file tanpa Content-Type image/*; fromBytes default-nya octet-stream.
+DioMediaType _imageType(String filename) {
+  final ext = filename.split('.').last.toLowerCase();
+  return DioMediaType('image', ext == 'jpg' ? 'jpeg' : ext);
 }

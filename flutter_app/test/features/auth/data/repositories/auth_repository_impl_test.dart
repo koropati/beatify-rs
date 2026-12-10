@@ -28,13 +28,18 @@ void main() {
 
   group('login', () {
     test('success returns Right(token) and saves token to storage', () async {
-      when(mockRemote.login(any, any)).thenAnswer((_) async => 'access_token_123');
+      when(
+        mockRemote.login(any, any),
+      ).thenAnswer((_) async => 'access_token_123');
       when(mockStorage.saveToken(any)).thenAnswer((_) async {});
 
       final result = await repository.login('testuser', 'password');
 
       expect(result.isRight(), true);
-      result.fold((_) => fail('expected Right'), (t) => expect(t, 'access_token_123'));
+      result.fold(
+        (_) => fail('expected Right'),
+        (t) => expect(t, 'access_token_123'),
+      );
       verify(mockStorage.saveToken('access_token_123')).called(1);
     });
 
@@ -57,9 +62,15 @@ void main() {
 
   group('register', () {
     test('success returns Right(UserEntity)', () async {
-      when(mockRemote.register(any, any, any)).thenAnswer((_) async => testUser);
+      when(
+        mockRemote.register(any, any, any),
+      ).thenAnswer((_) async => testUser);
 
-      final result = await repository.register('testuser', 'test@test.com', 'password');
+      final result = await repository.register(
+        'testuser',
+        'test@test.com',
+        'password',
+      );
 
       expect(result.isRight(), true);
       result.fold((_) => fail('expected Right'), (u) {
@@ -69,10 +80,15 @@ void main() {
     });
 
     test('data source throws → returns Left(Exception)', () async {
-      when(mockRemote.register(any, any, any))
-          .thenThrow(Exception('Email already registered'));
+      when(
+        mockRemote.register(any, any, any),
+      ).thenThrow(Exception('Email already registered'));
 
-      final result = await repository.register('testuser', 'dup@test.com', 'password');
+      final result = await repository.register(
+        'testuser',
+        'dup@test.com',
+        'password',
+      );
 
       expect(result.isLeft(), true);
     });
@@ -113,8 +129,10 @@ void main() {
   group('getCachedSession', () {
     test('returns cached user when token and user json exist', () async {
       when(mockStorage.getToken()).thenAnswer((_) async => 'token_abc');
-      when(mockStorage.getUser()).thenAnswer((_) async =>
-          '{"id":1,"username":"testuser","email":"test@test.com","profile_picture_url":null,"role":"user","is_verified":false}');
+      when(mockStorage.getUser()).thenAnswer(
+        (_) async =>
+            '{"id":1,"username":"testuser","email":"test@test.com","profile_picture_url":null,"role":"user","is_verified":false}',
+      );
 
       final user = await repository.getCachedSession();
 
@@ -156,22 +174,27 @@ void main() {
 
   group('updateProfile', () {
     test('success returns Right(UserEntity)', () async {
-      when(mockRemote.updateProfile(any, email: anyNamed('email')))
-          .thenAnswer((_) async => testUser);
+      when(
+        mockRemote.updateProfile(any, email: anyNamed('email')),
+      ).thenAnswer((_) async => testUser);
       final result = await repository.updateProfile('newname');
       expect(result.isRight(), true);
     });
 
     test('passes email through to data source', () async {
-      when(mockRemote.updateProfile(any, email: anyNamed('email')))
-          .thenAnswer((_) async => testUser);
+      when(
+        mockRemote.updateProfile(any, email: anyNamed('email')),
+      ).thenAnswer((_) async => testUser);
       await repository.updateProfile('newname', email: 'x@test.com');
-      verify(mockRemote.updateProfile('newname', email: 'x@test.com')).called(1);
+      verify(
+        mockRemote.updateProfile('newname', email: 'x@test.com'),
+      ).called(1);
     });
 
     test('data source throws → returns Left', () async {
-      when(mockRemote.updateProfile(any, email: anyNamed('email')))
-          .thenThrow(Exception('taken'));
+      when(
+        mockRemote.updateProfile(any, email: anyNamed('email')),
+      ).thenThrow(Exception('taken'));
       final result = await repository.updateProfile('newname');
       expect(result.isLeft(), true);
     });
@@ -179,15 +202,19 @@ void main() {
 
   group('uploadProfilePicture', () {
     test('success returns Right(UserEntity)', () async {
-      when(mockRemote.uploadProfilePicture(any)).thenAnswer((_) async => testUser);
-      final result = await repository.uploadProfilePicture('/tmp/a.png');
+      when(
+        mockRemote.uploadProfilePicture(any, any),
+      ).thenAnswer((_) async => testUser);
+      final result = await repository.uploadProfilePicture([1, 2], 'a.png');
       expect(result.isRight(), true);
       result.fold((_) => fail('expected Right'), (u) => expect(u.id, 1));
     });
 
     test('data source throws → returns Left', () async {
-      when(mockRemote.uploadProfilePicture(any)).thenThrow(Exception('bad image'));
-      final result = await repository.uploadProfilePicture('/tmp/a.png');
+      when(
+        mockRemote.uploadProfilePicture(any, any),
+      ).thenThrow(Exception('bad image'));
+      final result = await repository.uploadProfilePicture([1, 2], 'a.png');
       expect(result.isLeft(), true);
     });
   });

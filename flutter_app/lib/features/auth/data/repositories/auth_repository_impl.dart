@@ -9,10 +9,16 @@ class AuthRepositoryImpl implements AuthRepository {
   final AuthRemoteDataSource remoteDataSource;
   final SecureStorage secureStorage;
 
-  AuthRepositoryImpl({required this.remoteDataSource, required this.secureStorage});
+  AuthRepositoryImpl({
+    required this.remoteDataSource,
+    required this.secureStorage,
+  });
 
   @override
-  Future<Either<Exception, String>> login(String username, String password) async {
+  Future<Either<Exception, String>> login(
+    String username,
+    String password,
+  ) async {
     try {
       final token = await remoteDataSource.login(username, password);
       await secureStorage.saveToken(token);
@@ -23,7 +29,11 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Exception, UserEntity>> register(String username, String email, String password) async {
+  Future<Either<Exception, UserEntity>> register(
+    String username,
+    String email,
+    String password,
+  ) async {
     try {
       return Right(await remoteDataSource.register(username, email, password));
     } catch (e) {
@@ -61,25 +71,38 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Exception, UserEntity>> updateProfile(String username, {String? email}) async {
+  Future<Either<Exception, UserEntity>> updateProfile(
+    String username, {
+    String? email,
+  }) async {
     try {
-      return Right(await remoteDataSource.updateProfile(username, email: email));
+      return Right(
+        await remoteDataSource.updateProfile(username, email: email),
+      );
     } catch (e) {
       return Left(Exception(e.toString()));
     }
   }
 
   @override
-  Future<Either<Exception, UserEntity>> uploadProfilePicture(String filePath) async {
+  Future<Either<Exception, UserEntity>> uploadProfilePicture(
+    List<int> bytes,
+    String filename,
+  ) async {
     try {
-      return Right(await remoteDataSource.uploadProfilePicture(filePath));
+      return Right(
+        await remoteDataSource.uploadProfilePicture(bytes, filename),
+      );
     } catch (e) {
       return Left(Exception(e.toString()));
     }
   }
 
   @override
-  Future<Either<Exception, void>> changePassword(String currentPassword, String newPassword) async {
+  Future<Either<Exception, void>> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
     try {
       await remoteDataSource.changePassword(currentPassword, newPassword);
       return const Right(null);
@@ -99,7 +122,10 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Exception, void>> resetPassword(String token, String newPassword) async {
+  Future<Either<Exception, void>> resetPassword(
+    String token,
+    String newPassword,
+  ) async {
     try {
       await remoteDataSource.resetPassword(token, newPassword);
       return const Right(null);

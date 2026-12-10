@@ -447,6 +447,36 @@ async fn login_success_and_failures(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn login_accepts_multipart_like_flutter_formdata(db: PgPool) {
+    let t = setup(db).await;
+    t.register("a@test.com", "a", "secret").await;
+    let ok = [
+        Part::text("username", "a"),
+        Part::text("password", "secret"),
+    ];
+    let r = t.multipart("/api/auth/login", None, &ok).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["token_type"], "bearer");
+    let wrong = [Part::text("username", "a"), Part::text("password", "nope")];
+    assert_eq!(
+        t.multipart("/api/auth/login", None, &wrong).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = t
+        .multipart("/api/auth/login", None, &[Part::text("username", "a")])
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "Field required: password")
+    );
+    let broken = Request::post("/api/auth/login")
+        .header(header::CONTENT_TYPE, "multipart/form-data")
+        .body(Body::from("x"))
+        .unwrap();
+    assert_eq!(t.send(broken).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test]
 async fn long_password_truncated_like_bcrypt(db: PgPool) {
     let t = setup(db).await;
     let long = "p".repeat(100);

@@ -501,13 +501,16 @@ class MockAuthRemoteDataSource extends _i1.Mock
           as _i14.Future<_i2.UserEntity>);
 
   @override
-  _i14.Future<_i2.UserEntity> uploadProfilePicture(String? filePath) =>
+  _i14.Future<_i2.UserEntity> uploadProfilePicture(
+    List<int>? bytes,
+    String? filename,
+  ) =>
       (super.noSuchMethod(
-            Invocation.method(#uploadProfilePicture, [filePath]),
+            Invocation.method(#uploadProfilePicture, [bytes, filename]),
             returnValue: _i14.Future<_i2.UserEntity>.value(
               _FakeUserEntity_0(
                 this,
-                Invocation.method(#uploadProfilePicture, [filePath]),
+                Invocation.method(#uploadProfilePicture, [bytes, filename]),
               ),
             ),
           )
@@ -864,15 +867,16 @@ class MockAuthRepositoryImpl extends _i1.Mock
 
   @override
   _i14.Future<_i5.Either<Exception, _i2.UserEntity>> uploadProfilePicture(
-    String? filePath,
+    List<int>? bytes,
+    String? filename,
   ) =>
       (super.noSuchMethod(
-            Invocation.method(#uploadProfilePicture, [filePath]),
+            Invocation.method(#uploadProfilePicture, [bytes, filename]),
             returnValue:
                 _i14.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
-                    Invocation.method(#uploadProfilePicture, [filePath]),
+                    Invocation.method(#uploadProfilePicture, [bytes, filename]),
                   ),
                 ),
           )

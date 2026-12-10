@@ -25,15 +25,16 @@ void main() {
 
   setUp(() {
     mockRepo = MockAuthRepositoryImpl();
-    when(mockRepo.getCurrentUser())
-        .thenAnswer((_) async => Left(Exception('No token')));
+    when(
+      mockRepo.getCurrentUser(),
+    ).thenAnswer((_) async => Left(Exception('No token')));
     when(mockRepo.getCachedSession()).thenAnswer((_) async => null);
     when(mockRepo.cacheUser(any)).thenAnswer((_) async {});
   });
 
-  ProviderContainer makeContainer() => ProviderContainer(overrides: [
-        authRepositoryProvider.overrideWithValue(mockRepo),
-      ]);
+  ProviderContainer makeContainer() => ProviderContainer(
+    overrides: [authRepositoryProvider.overrideWithValue(mockRepo)],
+  );
 
   group('provider wiring', () {
     test('authRepositoryProvider builds the real dependency chain', () {
@@ -47,18 +48,21 @@ void main() {
   });
 
   group('AuthNotifier — initial state', () {
-    test('starts as loading then resolves to data(null) when no token', () async {
-      final container = makeContainer();
-      addTearDown(container.dispose);
+    test(
+      'starts as loading then resolves to data(null) when no token',
+      () async {
+        final container = makeContainer();
+        addTearDown(container.dispose);
 
-      expect(container.read(authStateProvider), isA<AsyncLoading>());
+        expect(container.read(authStateProvider), isA<AsyncLoading>());
 
-      await pump();
+        await pump();
 
-      final state = container.read(authStateProvider);
-      expect(state, isA<AsyncData<UserEntity?>>());
-      expect(state.value, isNull);
-    });
+        final state = container.read(authStateProvider);
+        expect(state, isA<AsyncData<UserEntity?>>());
+        expect(state.value, isNull);
+      },
+    );
 
     test('resolves to data(user) when token exists', () async {
       when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
@@ -66,81 +70,99 @@ void main() {
       final container = makeContainer();
       addTearDown(container.dispose);
 
-      container.read(authStateProvider); // trigger notifier creation (lazy init)
+      container.read(
+        authStateProvider,
+      ); // trigger notifier creation (lazy init)
       await pump();
 
       final state = container.read(authStateProvider);
       expect(state.value?.username, 'testuser');
     });
 
-    test('caches user and clears offline mode on successful online check',
-        () async {
-      when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
+    test(
+      'caches user and clears offline mode on successful online check',
+      () async {
+        when(
+          mockRepo.getCurrentUser(),
+        ).thenAnswer((_) async => Right(testUser));
 
-      final container = makeContainer();
-      addTearDown(container.dispose);
+        final container = makeContainer();
+        addTearDown(container.dispose);
 
-      container.read(authStateProvider);
-      await pump();
+        container.read(authStateProvider);
+        await pump();
 
-      verify(mockRepo.cacheUser(testUser)).called(1);
-      expect(container.read(isOfflineModeProvider), isFalse);
-    });
+        verify(mockRepo.cacheUser(testUser)).called(1);
+        expect(container.read(isOfflineModeProvider), isFalse);
+      },
+    );
   });
 
   group('AuthNotifier — offline fallback', () {
-    test('restores cached session and enables offline mode when server is down',
-        () async {
-      when(mockRepo.getCurrentUser())
-          .thenAnswer((_) async => Left(Exception('Connection refused')));
-      when(mockRepo.getCachedSession()).thenAnswer((_) async => testUser);
+    test(
+      'restores cached session and enables offline mode when server is down',
+      () async {
+        when(
+          mockRepo.getCurrentUser(),
+        ).thenAnswer((_) async => Left(Exception('Connection refused')));
+        when(mockRepo.getCachedSession()).thenAnswer((_) async => testUser);
 
-      final container = makeContainer();
-      addTearDown(container.dispose);
+        final container = makeContainer();
+        addTearDown(container.dispose);
 
-      container.read(authStateProvider);
-      await pump();
+        container.read(authStateProvider);
+        await pump();
 
-      final state = container.read(authStateProvider);
-      expect(state.value?.username, 'testuser');
-      expect(container.read(isOfflineModeProvider), isTrue);
-    });
+        final state = container.read(authStateProvider);
+        expect(state.value?.username, 'testuser');
+        expect(container.read(isOfflineModeProvider), isTrue);
+      },
+    );
 
-    test('stays logged out (offline mode off) when no cached session', () async {
-      when(mockRepo.getCurrentUser())
-          .thenAnswer((_) async => Left(Exception('Connection refused')));
-      when(mockRepo.getCachedSession()).thenAnswer((_) async => null);
+    test(
+      'stays logged out (offline mode off) when no cached session',
+      () async {
+        when(
+          mockRepo.getCurrentUser(),
+        ).thenAnswer((_) async => Left(Exception('Connection refused')));
+        when(mockRepo.getCachedSession()).thenAnswer((_) async => null);
 
-      final container = makeContainer();
-      addTearDown(container.dispose);
+        final container = makeContainer();
+        addTearDown(container.dispose);
 
-      container.read(authStateProvider);
-      await pump();
+        container.read(authStateProvider);
+        await pump();
 
-      expect(container.read(authStateProvider).value, isNull);
-      expect(container.read(isOfflineModeProvider), isFalse);
-    });
+        expect(container.read(authStateProvider).value, isNull);
+        expect(container.read(isOfflineModeProvider), isFalse);
+      },
+    );
 
-    test('retryConnection re-checks and exits offline mode when back online',
-        () async {
-      when(mockRepo.getCurrentUser())
-          .thenAnswer((_) async => Left(Exception('Connection refused')));
-      when(mockRepo.getCachedSession()).thenAnswer((_) async => testUser);
+    test(
+      'retryConnection re-checks and exits offline mode when back online',
+      () async {
+        when(
+          mockRepo.getCurrentUser(),
+        ).thenAnswer((_) async => Left(Exception('Connection refused')));
+        when(mockRepo.getCachedSession()).thenAnswer((_) async => testUser);
 
-      final container = makeContainer();
-      addTearDown(container.dispose);
+        final container = makeContainer();
+        addTearDown(container.dispose);
 
-      container.read(authStateProvider);
-      await pump();
-      expect(container.read(isOfflineModeProvider), isTrue);
+        container.read(authStateProvider);
+        await pump();
+        expect(container.read(isOfflineModeProvider), isTrue);
 
-      when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
-      await container.read(authStateProvider.notifier).retryConnection();
-      await pump();
+        when(
+          mockRepo.getCurrentUser(),
+        ).thenAnswer((_) async => Right(testUser));
+        await container.read(authStateProvider.notifier).retryConnection();
+        await pump();
 
-      expect(container.read(isOfflineModeProvider), isFalse);
-      expect(container.read(authStateProvider).value?.username, 'testuser');
-    });
+        expect(container.read(isOfflineModeProvider), isFalse);
+        expect(container.read(authStateProvider).value?.username, 'testuser');
+      },
+    );
   });
 
   group('AuthNotifier — login', () {
@@ -150,10 +172,14 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.login(any, any)).thenAnswer((_) async => Right('token_abc'));
+      when(
+        mockRepo.login(any, any),
+      ).thenAnswer((_) async => Right('token_abc'));
       when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
 
-      await container.read(authStateProvider.notifier).login('testuser', 'password');
+      await container
+          .read(authStateProvider.notifier)
+          .login('testuser', 'password');
       await pump();
 
       final state = container.read(authStateProvider);
@@ -167,10 +193,13 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.login(any, any))
-          .thenAnswer((_) async => Left(Exception('Wrong credentials')));
+      when(
+        mockRepo.login(any, any),
+      ).thenAnswer((_) async => Left(Exception('Wrong credentials')));
 
-      await container.read(authStateProvider.notifier).login('user', 'wrongpass');
+      await container
+          .read(authStateProvider.notifier)
+          .login('user', 'wrongpass');
       await pump();
 
       final state = container.read(authStateProvider);
@@ -186,7 +215,9 @@ void main() {
       when(mockRepo.login(any, any)).thenAnswer((_) async => Right('token'));
       when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
 
-      await container.read(authStateProvider.notifier).login('myuser', 'mypass');
+      await container
+          .read(authStateProvider.notifier)
+          .login('myuser', 'mypass');
       await pump();
 
       verify(mockRepo.login('myuser', 'mypass')).called(1);
@@ -200,8 +231,9 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.register(any, any, any))
-          .thenAnswer((_) async => Right(testUser));
+      when(
+        mockRepo.register(any, any, any),
+      ).thenAnswer((_) async => Right(testUser));
       when(mockRepo.login(any, any)).thenAnswer((_) async => Right('token'));
       when(mockRepo.getCurrentUser()).thenAnswer((_) async => Right(testUser));
 
@@ -219,8 +251,9 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.register(any, any, any))
-          .thenAnswer((_) async => Left(Exception('Email taken')));
+      when(
+        mockRepo.register(any, any, any),
+      ).thenAnswer((_) async => Left(Exception('Email taken')));
 
       await container
           .read(authStateProvider.notifier)
@@ -240,10 +273,15 @@ void main() {
       await pump();
 
       final updated = UserEntity(
-        id: 1, username: 'renamed', email: 'test@test.com', role: 'user', isVerified: false,
+        id: 1,
+        username: 'renamed',
+        email: 'test@test.com',
+        role: 'user',
+        isVerified: false,
       );
-      when(mockRepo.updateProfile(any, email: anyNamed('email')))
-          .thenAnswer((_) async => Right(updated));
+      when(
+        mockRepo.updateProfile(any, email: anyNamed('email')),
+      ).thenAnswer((_) async => Right(updated));
 
       final result = await container
           .read(authStateProvider.notifier)
@@ -261,10 +299,13 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.updateProfile(any, email: anyNamed('email')))
-          .thenAnswer((_) async => Left(Exception('taken')));
+      when(
+        mockRepo.updateProfile(any, email: anyNamed('email')),
+      ).thenAnswer((_) async => Left(Exception('taken')));
 
-      final result = await container.read(authStateProvider.notifier).updateProfile('x');
+      final result = await container
+          .read(authStateProvider.notifier)
+          .updateProfile('x');
 
       expect(result.isLeft(), true);
     });
@@ -285,17 +326,20 @@ void main() {
         role: 'user',
         isVerified: false,
       );
-      when(mockRepo.uploadProfilePicture(any))
-          .thenAnswer((_) async => Right(withPhoto));
+      when(
+        mockRepo.uploadProfilePicture(any, any),
+      ).thenAnswer((_) async => Right(withPhoto));
 
       final result = await container
           .read(authStateProvider.notifier)
-          .uploadProfilePicture('/tmp/a.png');
+          .uploadProfilePicture([1, 2], 'a.png');
       await pump();
 
       expect(result.isRight(), true);
-      expect(container.read(authStateProvider).value?.profilePictureUrl,
-          'http://x/p.webp');
+      expect(
+        container.read(authStateProvider).value?.profilePictureUrl,
+        'http://x/p.webp',
+      );
       verify(mockRepo.cacheUser(withPhoto)).called(1);
     });
 
@@ -305,12 +349,13 @@ void main() {
       container.read(authStateProvider);
       await pump();
 
-      when(mockRepo.uploadProfilePicture(any))
-          .thenAnswer((_) async => Left(Exception('bad image')));
+      when(
+        mockRepo.uploadProfilePicture(any, any),
+      ).thenAnswer((_) async => Left(Exception('bad image')));
 
       final result = await container
           .read(authStateProvider.notifier)
-          .uploadProfilePicture('/tmp/a.png');
+          .uploadProfilePicture([1, 2], 'a.png');
 
       expect(result.isLeft(), true);
     });
@@ -323,9 +368,13 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.changePassword(any, any)).thenAnswer((_) async => const Right(null));
+      when(
+        mockRepo.changePassword(any, any),
+      ).thenAnswer((_) async => const Right(null));
 
-      final result = await container.read(authStateProvider.notifier).changePassword('old', 'new');
+      final result = await container
+          .read(authStateProvider.notifier)
+          .changePassword('old', 'new');
       expect(result.isRight(), true);
     });
 
@@ -335,9 +384,13 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.forgotPassword(any)).thenAnswer((_) async => const Right('123456'));
+      when(
+        mockRepo.forgotPassword(any),
+      ).thenAnswer((_) async => const Right('123456'));
 
-      final result = await container.read(authStateProvider.notifier).forgotPassword('u@test.com');
+      final result = await container
+          .read(authStateProvider.notifier)
+          .forgotPassword('u@test.com');
       result.fold((_) => fail('expected Right'), (t) => expect(t, '123456'));
     });
 
@@ -347,9 +400,13 @@ void main() {
       container.read(authStateProvider); // create notifier & settle init
       await pump();
 
-      when(mockRepo.resetPassword(any, any)).thenAnswer((_) async => const Right(null));
+      when(
+        mockRepo.resetPassword(any, any),
+      ).thenAnswer((_) async => const Right(null));
 
-      final result = await container.read(authStateProvider.notifier).resetPassword('t', 'p');
+      final result = await container
+          .read(authStateProvider.notifier)
+          .resetPassword('t', 'p');
       expect(result.isRight(), true);
     });
   });

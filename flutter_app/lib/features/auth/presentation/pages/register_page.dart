@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_providers.dart';
+import '../../../../core/widgets/max_width.dart';
 
 class RegisterPage extends ConsumerStatefulWidget {
   const RegisterPage({super.key});
@@ -36,106 +37,126 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 16),
-              Center(
-                child: ClipOval(
-                  child: Image.asset('assets/images/logo.png', height: 60, width: 60, fit: BoxFit.cover),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Sign up for free',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'to start listening on Beatify.',
-                style: TextStyle(fontSize: 14, color: Color(0xFFB3B3B3)),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 36),
-              const _SectionLabel(text: "What's your email?"),
-              const SizedBox(height: 8),
-              _SpotifyTextField(
-                controller: _emailController,
-                label: 'Email address',
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const SizedBox(height: 20),
-              const _SectionLabel(text: 'Create a username'),
-              const SizedBox(height: 8),
-              _SpotifyTextField(
-                controller: _usernameController,
-                label: 'Username',
-              ),
-              const SizedBox(height: 20),
-              const _SectionLabel(text: 'Create a password'),
-              const SizedBox(height: 8),
-              _SpotifyTextField(
-                controller: _passwordController,
-                label: 'Password',
-                obscureText: true,
-              ),
-              const SizedBox(height: 8),
-              if (authState.hasError)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
-                  child: Text(
-                    authState.error.toString().replaceFirst('Exception: ', ''),
-                    style: const TextStyle(color: Color(0xFFE57373), fontSize: 13),
-                    textAlign: TextAlign.center,
+      body: MaxWidth(
+        width: 440,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 16),
+                Center(
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/images/logo.png',
+                      height: 60,
+                      width: 60,
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 ),
-              const SizedBox(height: 32),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1DB954),
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: const StadiumBorder(),
+                const SizedBox(height: 16),
+                const Text(
+                  'Sign up for free',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                onPressed: authState.isLoading
-                    ? null
-                    : () {
-                        final navigator = Navigator.of(context);
-                        ref
-                            .read(authStateProvider.notifier)
-                            .register(
-                              _usernameController.text.trim(),
-                              _emailController.text.trim(),
-                              _passwordController.text,
-                            )
-                            .then((_) {
-                          if (!mounted) return;
-                          if (!ref.read(authStateProvider).hasError) {
-                            navigator.pop();
-                          }
-                        });
-                      },
-                child: authState.isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
-                      )
-                    : const Text(
-                        'Create Account',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                const SizedBox(height: 8),
+                const Text(
+                  'to start listening on Beatify.',
+                  style: TextStyle(fontSize: 14, color: Color(0xFFB3B3B3)),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 36),
+                const _SectionLabel(text: "What's your email?"),
+                const SizedBox(height: 8),
+                _SpotifyTextField(
+                  controller: _emailController,
+                  label: 'Email address',
+                  keyboardType: TextInputType.emailAddress,
+                ),
+                const SizedBox(height: 20),
+                const _SectionLabel(text: 'Create a username'),
+                const SizedBox(height: 8),
+                _SpotifyTextField(
+                  controller: _usernameController,
+                  label: 'Username',
+                ),
+                const SizedBox(height: 20),
+                const _SectionLabel(text: 'Create a password'),
+                const SizedBox(height: 8),
+                _SpotifyTextField(
+                  controller: _passwordController,
+                  label: 'Password',
+                  obscureText: true,
+                ),
+                const SizedBox(height: 8),
+                if (authState.hasError)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 4),
+                    child: Text(
+                      authState.error.toString().replaceFirst(
+                        'Exception: ',
+                        '',
                       ),
-              ),
-              const SizedBox(height: 40),
-            ],
+                      style: const TextStyle(
+                        color: Color(0xFFE57373),
+                        fontSize: 13,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                const SizedBox(height: 32),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1DB954),
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: authState.isLoading
+                      ? null
+                      : () {
+                          final navigator = Navigator.of(context);
+                          ref
+                              .read(authStateProvider.notifier)
+                              .register(
+                                _usernameController.text.trim(),
+                                _emailController.text.trim(),
+                                _passwordController.text,
+                              )
+                              .then((_) {
+                                if (!mounted) return;
+                                if (!ref.read(authStateProvider).hasError) {
+                                  navigator.pop();
+                                }
+                              });
+                        },
+                  child: authState.isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.black,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text(
+                          'Create Account',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 40),
+              ],
+            ),
           ),
         ),
       ),

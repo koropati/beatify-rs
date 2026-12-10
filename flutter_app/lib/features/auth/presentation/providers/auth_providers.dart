@@ -27,7 +27,8 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
   final Ref _ref;
   final AuthRepositoryImpl _repository;
 
-  AuthNotifier(this._ref, this._repository) : super(const AsyncValue.loading()) {
+  AuthNotifier(this._ref, this._repository)
+    : super(const AsyncValue.loading()) {
     _checkAuthStatus();
   }
 
@@ -78,7 +79,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
     state = const AsyncValue.data(null);
   }
 
-  Future<Either<Exception, void>> updateProfile(String username, {String? email}) async {
+  Future<Either<Exception, void>> updateProfile(
+    String username, {
+    String? email,
+  }) async {
     final result = await _repository.updateProfile(username, email: email);
     await result.fold((_) async {}, (user) async {
       await _repository.cacheUser(user);
@@ -87,8 +91,11 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
     return result.map((_) {});
   }
 
-  Future<Either<Exception, void>> uploadProfilePicture(String filePath) async {
-    final result = await _repository.uploadProfilePicture(filePath);
+  Future<Either<Exception, void>> uploadProfilePicture(
+    List<int> bytes,
+    String filename,
+  ) async {
+    final result = await _repository.uploadProfilePicture(bytes, filename);
     await result.fold((_) async {}, (user) async {
       await _repository.cacheUser(user);
       state = AsyncValue.data(user);
@@ -96,7 +103,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
     return result.map((_) {});
   }
 
-  Future<Either<Exception, void>> changePassword(String currentPassword, String newPassword) {
+  Future<Either<Exception, void>> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) {
     return _repository.changePassword(currentPassword, newPassword);
   }
 
@@ -104,11 +114,15 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
     return _repository.forgotPassword(email);
   }
 
-  Future<Either<Exception, void>> resetPassword(String token, String newPassword) {
+  Future<Either<Exception, void>> resetPassword(
+    String token,
+    String newPassword,
+  ) {
     return _repository.resetPassword(token, newPassword);
   }
 }
 
-final authStateProvider = StateNotifierProvider<AuthNotifier, AsyncValue<UserEntity?>>((ref) {
-  return AuthNotifier(ref, ref.read(authRepositoryProvider));
-});
+final authStateProvider =
+    StateNotifierProvider<AuthNotifier, AsyncValue<UserEntity?>>((ref) {
+      return AuthNotifier(ref, ref.read(authRepositoryProvider));
+    });

@@ -10,6 +10,7 @@ import '../../../reading_book/presentation/pages/reading_book_page.dart';
 import '../../../admin/presentation/pages/admin_dashboard_page.dart';
 import '../../../auth/presentation/pages/profile_page.dart';
 import '../../domain/entities/song_entity.dart';
+import '../../../../core/widgets/max_width.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -73,64 +74,108 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: FloatingActionButton(
           backgroundColor: const Color(0xFF1DB954),
           foregroundColor: Colors.black,
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const UploadSongPage()),
-          ),
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const UploadSongPage())),
           child: const Icon(Icons.add),
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF121212),
-      body: Column(
-        children: [
-          if (isOffline) const _OfflineBanner(),
-          Expanded(child: _buildPage(_selectedIndex, showAdmin)),
-          const MiniPlayer(),
-        ],
-      ),
-      floatingActionButton: fab,
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF0A0A0A),
-        indicatorColor: Colors.transparent,
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined, color: Color(0xFFB3B3B3)),
-            selectedIcon: Icon(Icons.home, color: Color(0xFF1DB954)),
-            label: 'Home',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.library_music_outlined, color: Color(0xFFB3B3B3)),
-            selectedIcon: Icon(Icons.library_music, color: Color(0xFF1DB954)),
-            label: 'Library',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.queue_music_outlined, color: Color(0xFFB3B3B3)),
-            selectedIcon: Icon(Icons.queue_music, color: Color(0xFF1DB954)),
-            label: 'Playlists',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined, color: Color(0xFFB3B3B3)),
-            selectedIcon: Icon(Icons.menu_book, color: Color(0xFF1DB954)),
-            label: 'Reading',
-          ),
-          if (showAdmin)
-            const NavigationDestination(
-              icon: Icon(Icons.admin_panel_settings_outlined, color: Color(0xFFB3B3B3)),
-              selectedIcon: Icon(Icons.admin_panel_settings, color: Color(0xFF1DB954)),
-              label: 'Admin',
-            ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline, color: Color(0xFFB3B3B3)),
-            selectedIcon: Icon(Icons.person, color: Color(0xFF1DB954)),
-            label: 'Profile',
-          ),
-        ],
-      ),
+    final destinations = [
+      (Icons.home_outlined, Icons.home, 'Home'),
+      (Icons.library_music_outlined, Icons.library_music, 'Library'),
+      (Icons.queue_music_outlined, Icons.queue_music, 'Playlists'),
+      (Icons.menu_book_outlined, Icons.menu_book, 'Reading'),
+      if (showAdmin)
+        (
+          Icons.admin_panel_settings_outlined,
+          Icons.admin_panel_settings,
+          'Admin',
+        ),
+      (Icons.person_outline, Icons.person, 'Profile'),
+    ];
+    const grey = Color(0xFFB3B3B3);
+    const green = Color(0xFF1DB954);
+    void select(int index) => setState(() => _selectedIndex = index);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Web/desktop/tablet lebar: navigasi samping + konten dibatasi lebarnya.
+        final wide = constraints.maxWidth >= 840;
+        final page = _buildPage(_selectedIndex, showAdmin);
+        final content = Column(
+          children: [
+            if (isOffline) const _OfflineBanner(),
+            Expanded(child: wide ? MaxWidth(width: 1200, child: page) : page),
+            const MiniPlayer(),
+          ],
+        );
+
+        return Scaffold(
+          backgroundColor: const Color(0xFF121212),
+          body: wide
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      backgroundColor: const Color(0xFF0A0A0A),
+                      extended: constraints.maxWidth >= 1200,
+                      minExtendedWidth: 200,
+                      indicatorColor: Colors.transparent,
+                      selectedIndex: _selectedIndex,
+                      onDestinationSelected: select,
+                      labelType: constraints.maxWidth >= 1200
+                          ? NavigationRailLabelType.none
+                          : NavigationRailLabelType.all,
+                      selectedLabelTextStyle: const TextStyle(
+                        color: green,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      unselectedLabelTextStyle: const TextStyle(color: grey),
+                      leading: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: ClipOval(
+                          child: Image(
+                            image: AssetImage('assets/images/logo.png'),
+                            width: 40,
+                            height: 40,
+                          ),
+                        ),
+                      ),
+                      destinations: [
+                        for (final (icon, selected, label) in destinations)
+                          NavigationRailDestination(
+                            icon: Icon(icon, color: grey),
+                            selectedIcon: Icon(selected, color: green),
+                            label: Text(label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1, color: Color(0xFF282828)),
+                    Expanded(child: content),
+                  ],
+                )
+              : content,
+          floatingActionButton: fab,
+          bottomNavigationBar: wide
+              ? null
+              : NavigationBar(
+                  backgroundColor: const Color(0xFF0A0A0A),
+                  indicatorColor: Colors.transparent,
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: select,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  destinations: [
+                    for (final (icon, selected, label) in destinations)
+                      NavigationDestination(
+                        icon: Icon(icon, color: grey),
+                        selectedIcon: Icon(selected, color: green),
+                        label: label,
+                      ),
+                  ],
+                ),
+        );
+      },
     );
   }
 }
@@ -227,12 +272,18 @@ class _HomeContent extends ConsumerWidget {
                       SizedBox(height: 16),
                       Text(
                         'No songs available yet.',
-                        style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 16),
+                        style: TextStyle(
+                          color: Color(0xFFB3B3B3),
+                          fontSize: 16,
+                        ),
                       ),
                       SizedBox(height: 8),
                       Text(
                         'Upload your first song!',
-                        style: TextStyle(color: Color(0xFF727272), fontSize: 14),
+                        style: TextStyle(
+                          color: Color(0xFF727272),
+                          fontSize: 14,
+                        ),
                       ),
                     ],
                   ),
@@ -242,37 +293,40 @@ class _HomeContent extends ConsumerWidget {
             return SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    if (index == 0) {
-                      return const Padding(
-                        padding: EdgeInsets.only(top: 8, bottom: 16),
-                        child: Text(
-                          'Songs for you',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  if (index == 0) {
+                    return const Padding(
+                      padding: EdgeInsets.only(top: 8, bottom: 16),
+                      child: Text(
+                        'Songs for you',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
                         ),
-                      );
-                    }
-                    return _SongListTile(song: songs[index - 1]);
-                  },
-                  childCount: songs.length + 1,
-                ),
+                      ),
+                    );
+                  }
+                  return _SongListTile(song: songs[index - 1]);
+                }, childCount: songs.length + 1),
               ),
             );
           },
           loading: () => const SliverFillRemaining(
-            child: Center(child: CircularProgressIndicator(color: Color(0xFF1DB954))),
+            child: Center(
+              child: CircularProgressIndicator(color: Color(0xFF1DB954)),
+            ),
           ),
           error: (e, _) => SliverFillRemaining(
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.error_outline, color: Color(0xFFB3B3B3), size: 48),
+                  const Icon(
+                    Icons.error_outline,
+                    color: Color(0xFFB3B3B3),
+                    size: 48,
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'Could not load songs',
@@ -281,7 +335,10 @@ class _HomeContent extends ConsumerWidget {
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: () => ref.invalidate(onlineSongsProvider),
-                    child: const Text('Retry', style: TextStyle(color: Color(0xFF1DB954))),
+                    child: const Text(
+                      'Retry',
+                      style: TextStyle(color: Color(0xFF1DB954)),
+                    ),
                   ),
                 ],
               ),
@@ -307,7 +364,9 @@ class _SongListTile extends ConsumerWidget {
       onTap: () {
         final songs = ref.read(onlineSongsProvider).value ?? [];
         final idx = songs.indexWhere((s) => s.id == song.id);
-        ref.read(audioPlayerControllerProvider).playQueue(songs, idx == -1 ? 0 : idx);
+        ref
+            .read(audioPlayerControllerProvider)
+            .playQueue(songs, idx == -1 ? 0 : idx);
       },
       borderRadius: BorderRadius.circular(4),
       child: Padding(
@@ -343,7 +402,9 @@ class _SongListTile extends ConsumerWidget {
                   Text(
                     song.title,
                     style: TextStyle(
-                      color: isCurrentSong ? const Color(0xFF1DB954) : Colors.white,
+                      color: isCurrentSong
+                          ? const Color(0xFF1DB954)
+                          : Colors.white,
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
                     ),
@@ -353,7 +414,10 @@ class _SongListTile extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Text(
                     song.artist,
-                    style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                    style: const TextStyle(
+                      color: Color(0xFFB3B3B3),
+                      fontSize: 13,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -363,10 +427,18 @@ class _SongListTile extends ConsumerWidget {
             if (isCurrentSong)
               const Padding(
                 padding: EdgeInsets.only(right: 4),
-                child: Icon(Icons.equalizer, color: Color(0xFF1DB954), size: 20),
+                child: Icon(
+                  Icons.equalizer,
+                  color: Color(0xFF1DB954),
+                  size: 20,
+                ),
               ),
             IconButton(
-              icon: const Icon(Icons.more_vert, color: Color(0xFFB3B3B3), size: 20),
+              icon: const Icon(
+                Icons.more_vert,
+                color: Color(0xFFB3B3B3),
+                size: 20,
+              ),
               onPressed: () {},
             ),
           ],
@@ -405,8 +477,10 @@ class _OfflineBanner extends ConsumerWidget {
                   minimumSize: const Size(0, 0),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('Sambung ulang',
-                    style: TextStyle(color: Color(0xFF1DB954), fontSize: 12)),
+                child: const Text(
+                  'Sambung ulang',
+                  style: TextStyle(color: Color(0xFF1DB954), fontSize: 12),
+                ),
               ),
             ],
           ),
