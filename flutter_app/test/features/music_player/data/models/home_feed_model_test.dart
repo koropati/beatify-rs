@@ -31,13 +31,29 @@ void main() {
             },
           ],
         },
+        {'key': 'artist_mix', 'title': 'Mix X', 'songs': []},
+      ],
+      'artists': [
+        {'name': 'X', 'song_count': 2, 'cover_image_url': null},
+      ],
+      'albums': [
+        {
+          'name': 'Satu',
+          'artist': 'X',
+          'song_count': 2,
+          'total_seconds': 10,
+          'cover_image_url': null,
+        },
       ],
     });
     expect((feed.stats.totalPlays, feed.stats.totalSeconds), (4, 600));
     expect(feed.stats.topArtists.single.name, 'X');
     expect(feed.stats.topGenres.single.plays, 3);
-    final s = feed.sections.single;
+    final s = feed.sections.first;
     expect((s.key, s.title), ('for_you', 'Rekomendasi untukmu'));
+    expect((s.isMix, feed.sections.last.isMix), (false, true));
+    expect(feed.artists.single.songCount, 2);
+    expect(feed.albums.single.name, 'Satu');
     expect((s.songs.single.id, s.songs.single.genre), ('7', 'Pop'));
   });
 }

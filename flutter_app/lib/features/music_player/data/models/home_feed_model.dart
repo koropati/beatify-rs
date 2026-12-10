@@ -1,4 +1,6 @@
 import '../../domain/entities/home_feed_entity.dart';
+import 'album_model.dart';
+import 'artist_model.dart';
 import 'song_model.dart';
 
 /// Parser respons `GET /api/me/home`.
@@ -24,5 +26,7 @@ HomeFeedEntity homeFeedFromJson(Map<String, dynamic> json) {
           ],
         ),
     ],
+    artists: [for (final a in json['artists'] as List) artistFromJson(a)],
+    albums: [for (final a in json['albums'] as List) albumFromJson(a)],
   );
 }

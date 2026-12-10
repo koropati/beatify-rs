@@ -1740,6 +1740,7 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
     let u3 = t.user("u3@test.com", "u3", "pass123").await;
     let mp3 = mp3_bytes(200); // ≈5 detik
     let mut ids = HashMap::new();
+    let cover = png(4, 4);
     for (title, artist, genre) in [
         ("A1", "X", "Pop"),
         ("A2", "X", " Pop "),
@@ -1756,6 +1757,12 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
                     Part::text("artist", artist),
                     Part::text("genre", genre),
                     Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+                    // Hanya A1 yang punya cover (cover artis/album = lagu pertama bercover).
+                    if title == "A1" {
+                        Part::file("cover_image", "c.png", "image/png", &cover)
+                    } else {
+                        Part::text("x", "")
+                    },
                 ],
             )
             .await;
@@ -1778,6 +1785,15 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
     assert_eq!(h["sections"].as_array().unwrap().len(), 1);
     assert_eq!(h["sections"][0]["key"], "for_you");
     assert_eq!(h["sections"][0]["songs"][0]["title"], "C1");
+    let names = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(names(&h["artists"]), ["Z", "Y", "X"]); // dari lagu terbaru
+    assert_eq!(h["albums"], json!([]));
 
     let play = |tok: &str, song: &str, n: usize| {
         let (t, tok, id) = (&t, tok.to_string(), ids[song]);
@@ -1795,6 +1811,15 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
     play(&u2, "A1", 2).await;
     play(&u2, "A2", 2).await;
     play(&u2, "C1", 1).await;
+    for (song, album) in [("A1", "Satu"), ("A2", " Satu"), ("C1", "Dua")] {
+        t.call(
+            "PUT",
+            &format!("/api/admin/songs/{}", ids[song]),
+            Some(&a),
+            Some(json!({"album": album})),
+        )
+        .await;
+    }
 
     let h = t.get("/api/me/home", Some(&u1)).await.json();
     let st = &h["stats"];
@@ -1816,7 +1841,38 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
         .iter()
         .map(|s| s["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, ["for_you", "top", "recent", "genre_mix", "trending"]);
+    assert_eq!(
+        keys,
+        [
+            "for_you",
+            "top",
+            "recent",
+            "artist_mix",
+            "artist_mix",
+            "genre_mix",
+            "trending"
+        ]
+    );
+    // Artis favorit dulu, lalu artis dari rekomendasi; album dari rekomendasi dulu.
+    assert_eq!(names(&h["artists"]), ["X", "Y", "Z"]);
+    assert_eq!(h["artists"][0]["song_count"], 2);
+    assert!(
+        h["artists"][0]["cover_image_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(BASE)
+    );
+    assert_eq!(h["artists"][1]["cover_image_url"], Value::Null);
+    assert!(h["albums"][0]["cover_image_url"].is_string());
+    assert_eq!(names(&h["albums"]), ["Satu", "Dua"]);
+    assert_eq!(
+        (
+            h["albums"][0]["artist"].as_str(),
+            h["albums"][0]["song_count"].as_i64(),
+            h["albums"][0]["total_seconds"].as_i64()
+        ),
+        (Some("X"), Some(2), Some(10))
+    );
     let titles = |i: usize| -> Vec<String> {
         h["sections"][i]["songs"]
             .as_array()
@@ -1830,9 +1886,13 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
     assert!(!titles(0).contains(&"A1".to_string()) && !titles(0).contains(&"B1".to_string()));
     assert_eq!(titles(1), ["A1", "B1"]);
     assert_eq!(titles(2), ["B1", "A1"]);
-    assert_eq!(h["sections"][3]["title"], "Mix Pop");
-    assert_eq!(titles(3), ["A2", "A1"]);
-    assert_eq!(titles(4), ["A1", "A2", "B1", "C1"]);
+    assert_eq!(h["sections"][3]["title"], "Mix X");
+    assert_eq!(titles(3), ["A1", "A2"]);
+    assert_eq!(h["sections"][4]["title"], "Mix Y");
+    assert_eq!(titles(4), ["B1", "B2"]);
+    assert_eq!(h["sections"][5]["title"], "Mix Pop");
+    assert_eq!(titles(5), ["A2", "A1"]);
+    assert_eq!(titles(6), ["A1", "A2", "B1", "C1"]);
 
     // User baru kini mendapat lagu populer dulu.
     let h = t.get("/api/me/home", Some(&u3)).await.json();
@@ -1846,6 +1906,30 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
         h["stats"]["top_artists"],
         json!([{"name": "Y", "plays": 1}, {"name": "Z", "plays": 1}])
     );
+    // Mix artis ikut menyertakan lagu artis lain dengan genre serupa.
+    let mix_z = h["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["title"] == "Mix Z")
+        .unwrap();
+    assert_eq!(mix_z["songs"][0]["title"], "C1");
+    // Album berisi lebih dari satu artis → Various Artists.
+    t.call(
+        "PUT",
+        &format!("/api/admin/songs/{}", ids["B1"]),
+        Some(&a),
+        Some(json!({"album": "Satu"})),
+    )
+    .await;
+    let h = t.get("/api/me/home", Some(&u3)).await.json();
+    let satu = h["albums"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "Satu")
+        .unwrap();
+    assert_eq!(satu["artist"], "Various Artists");
     assert_eq!(
         h["stats"]["top_genres"],
         json!([{"name": "Jazz", "plays": 1}])

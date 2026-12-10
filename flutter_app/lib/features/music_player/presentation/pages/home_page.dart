@@ -22,6 +22,7 @@ import '../../../reading_book/presentation/pages/reading_book_page.dart';
 import '../../../admin/presentation/pages/admin_dashboard_page.dart';
 import '../../../auth/presentation/pages/profile_page.dart';
 import '../../domain/entities/home_feed_entity.dart';
+import '../../domain/entities/playlist_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../../../../core/theme/app_theme.dart';
 
@@ -341,9 +342,6 @@ class _Sidebar extends ConsumerWidget {
   }
 }
 
-/// Jumlah album yang tampil di Home; sisanya di halaman Semua album.
-const _homeAlbums = 12;
-
 class _HomeContent extends ConsumerWidget {
   const _HomeContent();
 
@@ -358,8 +356,6 @@ class _HomeContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final songs = ref.watch(songsPageProvider(''));
-    final albums = ref.watch(albumsPageProvider(''));
-    final artists = ref.watch(artistsPageProvider(''));
     final user = ref.watch(authStateProvider).value;
     final isAdmin = user?.role == 'admin';
     final canUpload = isAdmin || user?.isVerified == true;
@@ -432,61 +428,64 @@ class _HomeContent extends ConsumerWidget {
             padding: EdgeInsets.fromLTRB(pad, 16, pad, 0),
             sliver: const _QuickAccess(),
           ),
+          // Semua rekomendasi dihitung server dari statistik dengar user.
           ...?ref
               .watch(homeFeedProvider)
               .whenOrNull(
-                data: (feed) => [
-                  if (feed.stats.totalPlays > 0)
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(pad, 16, pad, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: _StatsCard(stats: feed.stats),
+                data: (feed) {
+                  final mixes = feed.sections.where((x) => x.isMix).toList();
+                  final songRows = feed.sections.where((x) => !x.isMix);
+                  Widget row(List<Widget> cards) =>
+                      CardRow(pad: pad - 10, children: cards);
+                  return [
+                    for (final section in songRows.take(1)) ...[
+                      _SectionHeader(title: section.title, pad: pad),
+                      SliverToBoxAdapter(
+                        child: _SongCarousel(songs: section.songs, pad: pad),
                       ),
-                    ),
-                  for (final section in feed.sections) ...[
-                    _SectionHeader(title: section.title, pad: pad),
-                    SliverToBoxAdapter(
-                      child: _SongCarousel(songs: section.songs, pad: pad),
-                    ),
-                  ],
-                ],
-              ),
-          if (artists.items.isNotEmpty) ...[
-            _SectionHeader(title: 'Artis populer', pad: pad),
-            SliverToBoxAdapter(
-              child: CardRow(
-                pad: pad - 10,
-                children: [
-                  for (final artist in artists.items.take(12))
-                    ArtistCard(artist: artist),
-                ],
-              ),
-            ),
-          ],
-          if (albums.items.isNotEmpty) ...[
-            _SectionHeader(
-              title: 'Album',
-              pad: pad,
-              trailing: albums.items.length > _homeAlbums || albums.hasMore
-                  ? TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const AlbumsPage()),
+                    ],
+                    if (mixes.isNotEmpty) ...[
+                      _SectionHeader(title: 'Mix untukmu', pad: pad),
+                      SliverToBoxAdapter(
+                        child: row([for (final m in mixes) _MixCard(mix: m)]),
                       ),
-                      child: const Text('Lihat semua'),
-                    )
-                  : null,
-            ),
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: pad),
-              sliver: SliverGrid(
-                gridDelegate: albumGridDelegate,
-                delegate: SliverChildBuilderDelegate(
-                  (_, i) => AlbumCard(album: albums.items[i]),
-                  childCount: albums.items.length.clamp(0, _homeAlbums),
-                ),
+                    ],
+                    if (feed.artists.isNotEmpty) ...[
+                      _SectionHeader(title: 'Artis untukmu', pad: pad),
+                      SliverToBoxAdapter(
+                        child: row([
+                          for (final a in feed.artists) ArtistCard(artist: a),
+                        ]),
+                      ),
+                    ],
+                    if (feed.albums.isNotEmpty) ...[
+                      _SectionHeader(
+                        title: 'Album untukmu',
+                        pad: pad,
+                        trailing: TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const AlbumsPage(),
+                            ),
+                          ),
+                          child: const Text('Lihat semua'),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: row([
+                          for (final a in feed.albums) AlbumCard(album: a),
+                        ]),
+                      ),
+                    ],
+                    for (final section in songRows.skip(1)) ...[
+                      _SectionHeader(title: section.title, pad: pad),
+                      SliverToBoxAdapter(
+                        child: _SongCarousel(songs: section.songs, pad: pad),
+                      ),
+                    ],
+                  ];
+                },
               ),
-            ),
-          ],
           if (songs.items.isNotEmpty)
             _SectionHeader(
               title: 'Semua lagu',
@@ -673,89 +672,26 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// Statistik dengar user: total putar, waktu dengar, artis & genre favorit.
-class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.stats});
-  final ListeningStats stats;
+/// Kartu mix: mosaik cover lagunya; klik → daftar lagu, hover → putar.
+class _MixCard extends ConsumerWidget {
+  const _MixCard({required this.mix});
+  final HomeSection mix;
 
   @override
-  Widget build(BuildContext context) {
-    final minutes = (stats.totalSeconds / 60).round();
-    Widget figure(IconData icon, String value, String label) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: AppColors.accent, size: 28),
-        const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: const TextStyle(
-                color: AppColors.text,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            Text(label, style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-      ],
-    );
-    Widget chips(String label, List<NamedCount> items) => Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 12)),
-        for (final n in items.take(3))
-          Chip(
-            visualDensity: VisualDensity.compact,
-            label: Text('${n.name} · ${n.plays}×'),
-          ),
-      ],
-    );
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.accent.withValues(alpha: 0.16), AppColors.surface],
-        ),
-        border: Border.all(color: AppColors.border),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final artists = {for (final s in mix.songs) s.artist.trim()};
+    return MediaCard(
+      cover: PlaylistCover(
+        playlist: PlaylistEntity(id: 0, name: mix.title, songs: mix.songs),
+        radius: 8,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Statistik dengarmu',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 32,
-            runSpacing: 16,
-            children: [
-              figure(
-                Icons.play_circle_outline_rounded,
-                '${stats.totalPlays}',
-                'kali diputar',
-              ),
-              figure(Icons.timer_outlined, '$minutes', 'menit didengar'),
-            ],
-          ),
-          if (stats.topArtists.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            chips('Artis favorit', stats.topArtists),
-          ],
-          if (stats.topGenres.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            chips('Genre favorit', stats.topGenres),
-          ],
-        ],
-      ),
+      title: mix.title,
+      subtitle: artists.take(3).join(', '),
+      onOpen: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => MixPage(mix: mix))),
+      onPlay: () =>
+          ref.read(audioPlayerControllerProvider).playQueue(mix.songs, 0),
     );
   }
 }

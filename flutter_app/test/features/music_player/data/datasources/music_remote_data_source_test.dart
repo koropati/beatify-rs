@@ -52,6 +52,8 @@ void main() {
           'top_genres': [],
         },
         'sections': [],
+        'artists': [],
+        'albums': [],
       }),
     );
     final feed = await ds.getHomeFeed();

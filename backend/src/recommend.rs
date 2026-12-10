@@ -8,7 +8,7 @@
 //!
 //! User baru (belum ada riwayat) otomatis mendapat lagu populer lalu terbaru.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::{
     Json,
@@ -20,7 +20,7 @@ use crate::{
     ApiResult, AppState, Message,
     auth::{CurrentUser, now},
     message,
-    songs::{Song, SongOut, find_song},
+    songs::{AlbumOut, ArtistOut, Song, SongOut, find_song},
 };
 
 const W_CF: f64 = 0.4;
@@ -69,6 +69,10 @@ pub struct Section {
 pub struct Home {
     stats: Stats,
     sections: Vec<Section>,
+    /// Artis untukmu: artis favorit dulu, lalu artis dari lagu rekomendasi.
+    artists: Vec<ArtistOut>,
+    /// Album untukmu: album dari lagu rekomendasi, lalu album yang sering diputar.
+    albums: Vec<AlbumOut>,
 }
 
 type Weights = HashMap<i64, f64>;
@@ -91,6 +95,43 @@ fn normalized(m: HashMap<i64, f64>) -> HashMap<i64, f64> {
 
 fn genre_of(s: &Song) -> Option<&str> {
     s.genre.as_deref().map(str::trim).filter(|g| !g.is_empty())
+}
+
+fn trimmed(v: Option<&str>) -> Option<&str> {
+    v.map(str::trim).filter(|v| !v.is_empty())
+}
+
+/// Kelompokkan lagu per kunci (artis/album, di-trim), lagu urut id.
+fn group_by<'a>(
+    songs: &'a HashMap<i64, Song>,
+    key: impl Fn(&'a Song) -> Option<&'a str>,
+) -> HashMap<&'a str, Vec<&'a Song>> {
+    let mut m: HashMap<&str, Vec<&Song>> = HashMap::new();
+    for s in songs.values() {
+        if let Some(k) = key(s) {
+            m.entry(k).or_default().push(s);
+        }
+    }
+    for v in m.values_mut() {
+        v.sort_by_key(|s| s.id);
+    }
+    m
+}
+
+/// Cover lagu pertama yang punya cover.
+fn first_cover<'a>(songs: &[&'a Song]) -> Option<&'a str> {
+    songs.iter().find_map(|s| s.cover_image_path.as_deref())
+}
+
+/// Kunci unik [keys] (urut kemunculan) yang ada di [groups], maksimal satu seksi.
+fn pick<'a>(
+    keys: impl Iterator<Item = &'a str>,
+    groups: &HashMap<&'a str, Vec<&'a Song>>,
+) -> Vec<&'a str> {
+    let mut seen = HashSet::new();
+    keys.filter(|k| groups.contains_key(k) && seen.insert(*k))
+        .take(SECTION_SIZE)
+        .collect()
 }
 
 /// Jumlah putar per kunci (artis/genre), terurut menurun lalu nama.
@@ -225,11 +266,61 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
             .map(|song| s.song_out(song.clone()))
             .collect()
     };
+    let rec = recommend(u.id, &counts, &songs);
+    // Urutan minat: lagu rekomendasi (belum diputar), lalu yang sering diputar.
+    let ranked: Vec<&Song> = rec
+        .iter()
+        .chain(mine.iter().map(|(id, _)| id))
+        .filter_map(|id| songs.get(id))
+        .collect();
+    let by_artist = group_by(&songs, |s| trimmed(Some(&s.artist)));
+    let by_album = group_by(&songs, |s| trimmed(s.album.as_deref()));
+
+    let artists = pick(
+        stats
+            .top_artists
+            .iter()
+            .map(|n| n.name.trim())
+            .chain(ranked.iter().map(|s| s.artist.trim())),
+        &by_artist,
+    )
+    .into_iter()
+    .map(|name| {
+        let g = &by_artist[name];
+        ArtistOut {
+            name: name.to_string(),
+            song_count: g.len() as i64,
+            cover_image_url: first_cover(g).map(|c| s.media_url(c)),
+        }
+    })
+    .collect();
+    let albums = pick(
+        ranked.iter().filter_map(|s| trimmed(s.album.as_deref())),
+        &by_album,
+    )
+    .into_iter()
+    .map(|name| {
+        let g = &by_album[name];
+        let various = g.iter().any(|s| s.artist.trim() != g[0].artist.trim());
+        AlbumOut {
+            name: name.to_string(),
+            artist: if various {
+                "Various Artists".into()
+            } else {
+                g[0].artist.trim().to_string()
+            },
+            song_count: g.len() as i64,
+            total_seconds: g.iter().map(|s| s.duration).sum(),
+            cover_image_url: first_cover(g).map(|c| s.media_url(c)),
+        }
+    })
+    .collect();
+
     let mut sections = vec![
         Section {
             key: "for_you",
             title: "Rekomendasi untukmu".into(),
-            songs: out(&mut recommend(u.id, &counts, &songs).into_iter()),
+            songs: out(&mut rec.iter().copied()),
         },
         Section {
             key: "top",
@@ -242,6 +333,20 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
             songs: out(&mut recent.into_iter()),
         },
     ];
+    // Mix per artis favorit: lagu artis itu lalu lagu lain dengan genre serupa.
+    for fav in stats.top_artists.iter().take(2) {
+        let name = fav.name.trim();
+        let own = &by_artist[name];
+        let genres: HashSet<&str> = own.iter().filter_map(|s| genre_of(s)).collect();
+        let related = ranked
+            .iter()
+            .filter(|s| s.artist.trim() != name && genre_of(s).is_some_and(|g| genres.contains(g)));
+        sections.push(Section {
+            key: "artist_mix",
+            title: format!("Mix {name}"),
+            songs: out(&mut own.iter().chain(related).map(|s| s.id)),
+        });
+    }
     if let Some(genre) = stats.top_genres.first() {
         let mut ids: Vec<i64> = songs
             .values()
@@ -261,5 +366,10 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
         songs: out(&mut trending.into_iter()),
     });
     sections.retain(|sec| !sec.songs.is_empty());
-    Ok(Json(Home { stats, sections }))
+    Ok(Json(Home {
+        stats,
+        sections,
+        artists,
+        albums,
+    }))
 }

@@ -61,7 +61,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    fn media_url(&self, file: &str) -> String {
+    pub(crate) fn media_url(&self, file: &str) -> String {
         format!("{}/api/image/{file}", self.cfg.base_url)
     }
 }

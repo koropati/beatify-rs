@@ -16,11 +16,11 @@ pub struct Song {
     pub id: i64,
     title: String,
     pub artist: String,
-    album: Option<String>,
+    pub album: Option<String>,
     pub genre: Option<String>,
     pub duration: i64,
     file_path: String,
-    cover_image_path: Option<String>,
+    pub cover_image_path: Option<String>,
     owner_id: Option<i64>,
 }
 
@@ -129,11 +129,11 @@ struct AlbumRow {
 
 #[derive(Serialize)]
 pub struct AlbumOut {
-    name: String,
-    artist: String,
-    song_count: i64,
-    total_seconds: i64,
-    cover_image_url: Option<String>,
+    pub(crate) name: String,
+    pub(crate) artist: String,
+    pub(crate) song_count: i64,
+    pub(crate) total_seconds: i64,
+    pub(crate) cover_image_url: Option<String>,
 }
 
 /// Album = lagu dengan nama album sama (di-trim), urut sesuai lagu pertamanya.
@@ -207,9 +207,9 @@ struct ArtistRow {
 
 #[derive(Serialize)]
 pub struct ArtistOut {
-    name: String,
-    song_count: i64,
-    cover_image_url: Option<String>,
+    pub(crate) name: String,
+    pub(crate) song_count: i64,
+    pub(crate) cover_image_url: Option<String>,
 }
 
 /// Artis = lagu dengan nama artis sama (di-trim), terpopuler (paling sering

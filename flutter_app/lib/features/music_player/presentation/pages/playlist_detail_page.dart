@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/playlist_entity.dart';
 import '../../domain/entities/song_entity.dart';
 import '../providers/music_providers.dart';
@@ -54,6 +55,28 @@ class PlaylistDetailPage extends ConsumerWidget {
   }
 }
 
+/// Mix dari beranda (dibuat server dari statistik dengar user).
+class MixPage extends StatelessWidget {
+  const MixPage({super.key, required this.mix});
+  final HomeSection mix;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CollectionView(
+      label: 'Mix',
+      title: mix.title,
+      cover: PlaylistCover(
+        playlist: PlaylistEntity(id: 0, name: mix.title, songs: mix.songs),
+        radius: 8,
+      ),
+      tint: AppColors.secondary,
+      songs: mix.songs,
+      emptyText: '',
+      showOwner: false,
+    );
+  }
+}
+
 /// Halaman "Lagu Disukai".
 class LikedSongsPage extends ConsumerWidget {
   const LikedSongsPage({super.key});
@@ -88,6 +111,8 @@ class LikedSongsPage extends ConsumerWidget {
 
 class _CollectionView extends ConsumerWidget {
   const _CollectionView({
+    this.label = 'Playlist',
+    this.showOwner = true,
     required this.title,
     required this.cover,
     required this.tint,
@@ -98,6 +123,8 @@ class _CollectionView extends ConsumerWidget {
     this.footer,
   });
 
+  final String label;
+  final bool showOwner;
   final String title;
   final Widget cover;
   final Color tint;
@@ -112,7 +139,9 @@ class _CollectionView extends ConsumerWidget {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= Breakpoints.tablet;
     final pad = wide ? 32.0 : 16.0;
-    final user = ref.watch(authStateProvider).value?.username;
+    final user = showOwner
+        ? ref.watch(authStateProvider).value?.username
+        : null;
     final total = songs.fold(0, (sum, s) => sum + s.duration);
     final meta = [
       ?user,
@@ -124,9 +153,9 @@ class _CollectionView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'Playlist',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4),
         Text(

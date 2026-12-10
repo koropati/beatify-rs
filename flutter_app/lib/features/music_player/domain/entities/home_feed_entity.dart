@@ -1,11 +1,21 @@
+import 'album_entity.dart';
+import 'artist_entity.dart';
 import 'song_entity.dart';
 
-/// Beranda personal dari server: statistik dengar + seksi rekomendasi.
+/// Beranda personal dari server: statistik dengar + rekomendasi lagu, mix,
+/// artis, dan album (semuanya dihitung dari statistik dengar user).
 class HomeFeedEntity {
   final ListeningStats stats;
   final List<HomeSection> sections;
+  final List<ArtistEntity> artists;
+  final List<AlbumEntity> albums;
 
-  const HomeFeedEntity({required this.stats, required this.sections});
+  const HomeFeedEntity({
+    required this.stats,
+    required this.sections,
+    this.artists = const [],
+    this.albums = const [],
+  });
 }
 
 class ListeningStats {
@@ -30,7 +40,7 @@ class NamedCount {
 }
 
 class HomeSection {
-  /// for_you, top, recent, genre_mix, trending.
+  /// for_you, top, recent, artist_mix, genre_mix, trending.
   final String key;
   final String title;
   final List<SongEntity> songs;
@@ -40,4 +50,7 @@ class HomeSection {
     required this.title,
     required this.songs,
   });
+
+  /// Seksi mix (tampil sebagai kartu playlist, bukan deretan lagu).
+  bool get isMix => key.endsWith('_mix');
 }
