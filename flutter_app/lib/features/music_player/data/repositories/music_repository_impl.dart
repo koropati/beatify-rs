@@ -133,6 +133,29 @@ class MusicRepositoryImpl implements MusicRepository {
       _guard(() => remoteDataSource.getArtistSongs(name));
 
   @override
+  Future<Either<Exception, ArtistEntity>> getArtist(String name) =>
+      _guard(() => remoteDataSource.getArtist(name));
+
+  @override
+  Future<Either<Exception, ArtistEntity>> updateArtist(
+    String name, {
+    String? description,
+    UploadImage? photo,
+    UploadImage? backdrop,
+  }) => _guard(
+    () => remoteDataSource.updateArtist(
+      name,
+      description: description,
+      photo: photo,
+      backdrop: backdrop,
+    ),
+  );
+
+  @override
+  Future<Either<Exception, List<String>>> getGenres() =>
+      _guard(remoteDataSource.getGenres);
+
+  @override
   Future<Either<Exception, List<SongEntity>>> getLocalSongs() async {
     try {
       final rawSongs = await localDataSource.getLocalSongs();

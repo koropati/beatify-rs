@@ -160,6 +160,16 @@ impl T {
     }
 
     async fn multipart(&self, uri: &str, auth: Option<&str>, parts: &[Part<'_>]) -> Res {
+        self.multipart_as("POST", uri, auth, parts).await
+    }
+
+    async fn multipart_as(
+        &self,
+        method: &str,
+        uri: &str,
+        auth: Option<&str>,
+        parts: &[Part<'_>],
+    ) -> Res {
         let boundary = "XbeatifyX";
         let mut body = Vec::new();
         for p in parts {
@@ -182,7 +192,7 @@ impl T {
             body.extend(b"\r\n");
         }
         body.extend(format!("--{boundary}--\r\n").bytes());
-        let mut b = Request::post(uri).header(
+        let mut b = Request::builder().method(method).uri(uri).header(
             header::CONTENT_TYPE,
             format!("multipart/form-data; boundary={boundary}"),
         );
@@ -1578,6 +1588,166 @@ async fn playlists_flow(db: PgPool) {
     );
     let mine = t.get("/api/playlists", Some(&u)).await.json();
     assert_eq!(mine.as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test]
+async fn artist_profiles_and_genres(db: PgPool) {
+    let t = setup(db).await;
+    let (a, u) = t.admin_and_user().await;
+    let mp3 = mp3_bytes(200);
+    for (title, artist, genre, cover) in [
+        ("S1", "Nadia", " Pop ", true),
+        ("S2", "Nadia", "rock", false),
+        ("S3", "Raka", "", false),
+        ("S4", "Raka", "Pop", false),
+    ] {
+        let png = png(4, 4);
+        let mut parts = vec![
+            Part::text("title", title),
+            Part::text("artist", artist),
+            Part::text("genre", genre),
+            Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+        ];
+        if cover {
+            parts.push(Part::file("cover_image", "c.png", "image/png", &png));
+        }
+        t.multipart("/api/songs/upload", Some(&a), &parts).await;
+    }
+    // Genre unik, di-trim, urut tanpa beda huruf besar/kecil.
+    assert_eq!(
+        t.get("/api/genres", None).await.json(),
+        json!(["Pop", "rock"])
+    );
+
+    // Tanpa profil: foto = cover lagu, backdrop & deskripsi kosong.
+    let info = t.get("/api/artists/info?name=%20Nadia", None).await.json();
+    assert_eq!(
+        (info["name"].as_str(), info["song_count"].as_i64()),
+        (Some("Nadia"), Some(2))
+    );
+    let song_cover = info["cover_image_url"].as_str().unwrap().to_string();
+    assert!(song_cover.contains("/api/image/cover_"));
+    assert_eq!(
+        (info["backdrop_url"].clone(), info["description"].clone()),
+        (Value::Null, Value::Null)
+    );
+    let r = t.get("/api/artists/info?name=Nope", None).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "Artist not found")
+    );
+
+    let edit = |parts: Vec<Part<'static>>, tok: String| {
+        let t = &t;
+        async move {
+            t.multipart_as("PUT", "/api/admin/artists", Some(&tok), &parts)
+                .await
+        }
+    };
+    let photo: &'static [u8] = Box::leak(png(2000, 1000).into_boxed_slice());
+    let r = edit(vec![Part::text("name", "Nadia")], u.clone()).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = edit(vec![Part::text("name", "Nope")], a.clone()).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = edit(
+        vec![
+            Part::text("name", "Nadia"),
+            Part::file("photo", "p.txt", "text/plain", b"x"),
+        ],
+        a.clone(),
+    )
+    .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "File provided is not an image")
+    );
+    let r = edit(
+        vec![
+            Part::text("name", "Nadia"),
+            Part::file("backdrop", "b.png", "image/png", b"rusak"),
+        ],
+        a.clone(),
+    )
+    .await;
+    assert_eq!(r.detail(), "File provided is not a valid image");
+
+    // Isi foto, backdrop (resolusi lebih besar dari foto), dan deskripsi.
+    let r = edit(
+        vec![
+            Part::text("name", " Nadia "),
+            Part::text("description", "  Penyanyi pop dari Bali. "),
+            Part::file("photo", "p.png", "image/png", photo),
+            Part::file("backdrop", "b.png", "image/png", photo),
+        ],
+        a.clone(),
+    )
+    .await
+    .json();
+    assert_eq!(r["description"], "Penyanyi pop dari Bali.");
+    let photo_url = r["cover_image_url"].as_str().unwrap().to_string();
+    let backdrop_url = r["backdrop_url"].as_str().unwrap().to_string();
+    assert!(photo_url.contains("/api/image/artist_"));
+    assert!(backdrop_url.contains("/api/image/backdrop_"));
+    let file = |url: &str| t.media(url.rsplit('/').next().unwrap());
+    let dims = |url: &str| image::image_dimensions(file(url)).unwrap();
+    assert_eq!(
+        (dims(&photo_url), dims(&backdrop_url)),
+        ((1024, 512), (1920, 960))
+    );
+
+    // Profil ikut tampil di daftar artis & beranda.
+    let list = t.get("/api/artists?q=nadia", None).await.json();
+    assert_eq!(list[0]["backdrop_url"], backdrop_url.as_str());
+    let home = t.get("/api/me/home", Some(&u)).await.json();
+    let nadia = home["artists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Nadia")
+        .unwrap();
+    assert_eq!(nadia["cover_image_url"], photo_url.as_str());
+    let raka = home["artists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Raka")
+        .unwrap();
+    assert_eq!(raka["description"], Value::Null);
+
+    // Tanpa field = tidak berubah; foto baru menggantikan (file lama dihapus);
+    // deskripsi kosong = dihapus.
+    let r = edit(vec![Part::text("name", "Nadia")], a.clone())
+        .await
+        .json();
+    assert_eq!(
+        (r["description"].as_str(), r["cover_image_url"].as_str()),
+        (Some("Penyanyi pop dari Bali."), Some(photo_url.as_str()))
+    );
+    let r = edit(
+        vec![
+            Part::text("name", "Nadia"),
+            Part::text("description", " "),
+            Part::file("photo", "p.png", "image/png", photo),
+        ],
+        a.clone(),
+    )
+    .await
+    .json();
+    assert_eq!(r["description"], Value::Null);
+    assert_ne!(r["cover_image_url"], photo_url.as_str());
+    assert!(!file(&photo_url).exists());
+    assert_eq!(r["backdrop_url"], backdrop_url.as_str());
+    let r = edit(
+        vec![
+            Part::text("name", "Nadia"),
+            Part::file("backdrop", "b.png", "image/png", photo),
+        ],
+        a.clone(),
+    )
+    .await
+    .json();
+    assert!(!file(&backdrop_url).exists());
+    assert!(file(r["backdrop_url"].as_str().unwrap()).exists());
 }
 
 #[sqlx::test]

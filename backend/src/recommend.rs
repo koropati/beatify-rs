@@ -20,7 +20,7 @@ use crate::{
     ApiResult, AppState, Message,
     auth::{CurrentUser, now},
     message,
-    songs::{AlbumOut, ArtistOut, Song, SongOut, find_song},
+    songs::{AlbumOut, ArtistOut, Song, SongOut, artist_profiles, find_song},
 };
 
 const W_CF: f64 = 0.4;
@@ -274,6 +274,7 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
         .filter_map(|id| songs.get(id))
         .collect();
     let by_artist = group_by(&songs, |s| trimmed(Some(&s.artist)));
+    let profiles = artist_profiles(&s).await?;
     let by_album = group_by(&songs, |s| trimmed(s.album.as_deref()));
 
     let artists = pick(
@@ -287,11 +288,8 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
     .into_iter()
     .map(|name| {
         let g = &by_artist[name];
-        ArtistOut {
-            name: name.to_string(),
-            song_count: g.len() as i64,
-            cover_image_url: first_cover(g).map(|c| s.media_url(c)),
-        }
+        let profile = profiles.iter().find(|p| p.name == name);
+        s.artist_out(name.to_string(), g.len() as i64, first_cover(g), profile)
     })
     .collect();
     let albums = pick(

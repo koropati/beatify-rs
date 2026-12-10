@@ -30,6 +30,14 @@ abstract class MusicRemoteDataSource {
     String query = '',
   });
   Future<List<SongModel>> getArtistSongs(String name);
+  Future<ArtistEntity> getArtist(String name);
+  Future<ArtistEntity> updateArtist(
+    String name, {
+    String? description,
+    UploadImage? photo,
+    UploadImage? backdrop,
+  });
+  Future<List<String>> getGenres();
   Future<void> recordPlay(String songId);
   Future<List<PlaylistEntity>> getPlaylists();
   Future<PlaylistEntity> createPlaylist(String name);
@@ -191,6 +199,37 @@ class MusicRemoteDataSourceImpl implements MusicRemoteDataSource {
     final r = await dio.get('/artists/songs', queryParameters: {'name': name});
     return [for (final j in r.data as List) SongModel.fromJson(j)];
   }
+
+  @override
+  Future<ArtistEntity> getArtist(String name) => _api(() async {
+    final r = await dio.get('/artists/info', queryParameters: {'name': name});
+    return artistFromJson(r.data);
+  });
+
+  @override
+  Future<ArtistEntity> updateArtist(
+    String name, {
+    String? description,
+    UploadImage? photo,
+    UploadImage? backdrop,
+  }) => _api(() async {
+    MultipartFile file(UploadImage f) =>
+        MultipartFile.fromBytes(f.bytes, filename: f.name);
+    final form = FormData.fromMap({
+      'name': name,
+      'description': ?description,
+      if (photo != null) 'photo': file(photo),
+      if (backdrop != null) 'backdrop': file(backdrop),
+    });
+    final r = await dio.put('/admin/artists', data: form);
+    return artistFromJson(r.data);
+  });
+
+  @override
+  Future<List<String>> getGenres() => _api(() async {
+    final r = await dio.get('/genres');
+    return [for (final g in r.data as List) g as String];
+  });
 
   /// File perangkat (HP) atau salinan di penyimpanan browser (web, `opfs:`).
   Future<MultipartFile> _file(String path) async {

@@ -47,6 +47,52 @@ void main() {
     );
   });
 
+  test('artistFromJson parses profile fields', () {
+    final a = artistFromJson({
+      'name': 'N',
+      'song_count': 1,
+      'cover_image_url': null,
+      'backdrop_url': 'http://localhost:8000/api/image/b.webp',
+      'description': 'Halo',
+    });
+    expect(a.backdropUrl, endsWith('/api/image/b.webp'));
+    expect(a.description, 'Halo');
+  });
+
+  test('remote: artist info, admin update, genres', () async {
+    final dio = MockDio();
+    final ds = MusicRemoteDataSourceImpl(dio: dio);
+    final json = {'name': 'Nadia', 'song_count': 2, 'cover_image_url': null};
+    when(
+      dio.get('/artists/info', queryParameters: {'name': 'Nadia'}),
+    ).thenAnswer((_) async => _resp(json));
+    when(
+      dio.put('/admin/artists', data: anyNamed('data')),
+    ).thenAnswer((_) async => _resp(json));
+    when(dio.get('/genres')).thenAnswer((_) async => _resp(['Pop', 'Rock']));
+
+    expect((await ds.getArtist('Nadia')).songCount, 2);
+    expect(await ds.getGenres(), ['Pop', 'Rock']);
+
+    await ds.updateArtist(
+      'Nadia',
+      description: 'Halo',
+      photo: (name: 'p.png', bytes: [1]),
+      backdrop: (name: 'b.png', bytes: [2]),
+    );
+    await ds.updateArtist('Nadia');
+    final forms = verify(
+      dio.put('/admin/artists', data: captureAnyNamed('data')),
+    ).captured.cast<FormData>();
+    expect(forms.first.fields.map((f) => '${f.key}=${f.value}'), [
+      'name=Nadia',
+      'description=Halo',
+    ]);
+    expect(forms.first.files.map((f) => f.key), ['photo', 'backdrop']);
+    expect(forms.last.fields.single.key, 'name');
+    expect(forms.last.files, isEmpty);
+  });
+
   test('remote: artists page and artist songs', () async {
     final dio = MockDio();
     final ds = MusicRemoteDataSourceImpl(dio: dio);
@@ -101,6 +147,18 @@ void main() {
       _artist,
     ]);
     expect((await repo.getArtistSongs('Nadia')).isLeft(), isTrue);
+
+    when(remote.getArtist('Nadia')).thenAnswer((_) async => _artist);
+    when(
+      remote.updateArtist('Nadia', description: 'x'),
+    ).thenAnswer((_) async => _artist);
+    when(remote.getGenres()).thenAnswer((_) async => ['Pop']);
+    expect((await repo.getArtist('Nadia')).isRight(), isTrue);
+    expect(
+      (await repo.updateArtist('Nadia', description: 'x')).isRight(),
+      isTrue,
+    );
+    expect((await repo.getGenres()).getOrElse(() => []), ['Pop']);
   });
 
   group('providers', () {
@@ -128,6 +186,71 @@ void main() {
       expect(sub.read().items, [_artist]);
       expect(sub.read().hasMore, isFalse);
     });
+
+    test('artistProvider, artistNamesProvider, genresProvider', () async {
+      when(
+        repo.getArtist('Nadia'),
+      ).thenAnswer((_) async => const Right(_artist));
+      when(repo.getArtistsPage(skip: 0, limit: 200)).thenAnswer(
+        (_) async => const Right([
+          ArtistEntity(name: 'raka', coverImageUrl: null, songCount: 1),
+          _artist,
+        ]),
+      );
+      when(repo.getGenres()).thenAnswer((_) async => Left(Exception('x')));
+      c.listen(artistProvider('Nadia'), (_, _) {});
+      c.listen(artistNamesProvider, (_, _) {});
+      c.listen(genresProvider, (_, _) {});
+      expect(await c.read(artistProvider('Nadia').future), _artist);
+      expect(await c.read(artistNamesProvider.future), ['Nadia', 'raka']);
+      await expectLater(c.read(genresProvider.future), throwsException);
+    });
+
+    test('artistNamesProvider throws on failure', () async {
+      when(
+        repo.getArtistsPage(skip: 0, limit: 200),
+      ).thenAnswer((_) async => Left(Exception('x')));
+      c.listen(artistNamesProvider, (_, _) {});
+      await expectLater(c.read(artistNamesProvider.future), throwsException);
+    });
+
+    test('genresProvider returns genres', () async {
+      when(repo.getGenres()).thenAnswer((_) async => const Right(['Pop']));
+      c.listen(genresProvider, (_, _) {});
+      expect(await c.read(genresProvider.future), ['Pop']);
+    });
+
+    test(
+      'ArtistActions.update refreshes artist data only on success',
+      () async {
+        var loads = 0;
+        when(repo.getArtist('Nadia')).thenAnswer((_) async {
+          loads++;
+          return const Right(_artist);
+        });
+        when(
+          repo.updateArtist('Nadia', description: 'ok'),
+        ).thenAnswer((_) async => const Right(_artist));
+        when(
+          repo.updateArtist('Nadia', description: 'bad'),
+        ).thenAnswer((_) async => Left(Exception('x')));
+        c.listen(artistProvider('Nadia'), (_, _) {});
+        await c.read(artistProvider('Nadia').future);
+        final actions = c.read(artistActionsProvider);
+        expect(
+          (await actions.update('Nadia', description: 'bad')).isLeft(),
+          isTrue,
+        );
+        await c.read(artistProvider('Nadia').future);
+        expect(loads, 1);
+        expect(
+          (await actions.update('Nadia', description: 'ok')).isRight(),
+          isTrue,
+        );
+        await c.read(artistProvider('Nadia').future);
+        expect(loads, 2);
+      },
+    );
 
     test('artistSongsProvider returns songs or throws', () async {
       when(

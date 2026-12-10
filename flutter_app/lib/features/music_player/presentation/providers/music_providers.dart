@@ -204,6 +204,62 @@ final artistSongsProvider = FutureProvider.autoDispose
       return result.fold((e) => throw e, (songs) => songs);
     });
 
+/// Profil satu artis (foto, backdrop, deskripsi).
+final artistProvider = FutureProvider.autoDispose.family<ArtistEntity, String>((
+  ref,
+  name,
+) async {
+  final result = await ref.read(musicRepositoryProvider).getArtist(name);
+  return result.fold((e) => throw e, (a) => a);
+});
+
+/// Nama semua artis di server (pilihan artis di form upload).
+final artistNamesProvider = FutureProvider.autoDispose<List<String>>((
+  ref,
+) async {
+  final result = await ref
+      .read(musicRepositoryProvider)
+      .getArtistsPage(skip: 0, limit: 200);
+  final names = result.fold((e) => throw e, (a) => [for (final x in a) x.name]);
+  return names..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+});
+
+/// Genre yang sudah dipakai (pilihan genre di form upload).
+final genresProvider = FutureProvider.autoDispose<List<String>>((ref) async {
+  final result = await ref.read(musicRepositoryProvider).getGenres();
+  return result.fold((e) => throw e, (g) => g);
+});
+
+/// Admin menyimpan profil artis; data artis yang tampil dimuat ulang.
+class ArtistActions {
+  ArtistActions(this._ref);
+  final Ref _ref;
+
+  Future<Either<Exception, ArtistEntity>> update(
+    String name, {
+    String? description,
+    UploadImage? photo,
+    UploadImage? backdrop,
+  }) async {
+    final result = await _ref
+        .read(musicRepositoryProvider)
+        .updateArtist(
+          name,
+          description: description,
+          photo: photo,
+          backdrop: backdrop,
+        );
+    if (result.isRight()) {
+      _ref.invalidate(artistProvider(name));
+      _ref.invalidate(artistsPageProvider);
+      _ref.invalidate(homeFeedProvider);
+    }
+    return result;
+  }
+}
+
+final artistActionsProvider = Provider((ref) => ArtistActions(ref));
+
 /// Muat ulang daftar lagu & album setelah upload/edit/hapus.
 /// Dipanggil dengan `refreshCatalog(ref.invalidate)`.
 void refreshCatalog(void Function(ProviderOrFamily) invalidate) {
@@ -214,6 +270,8 @@ void refreshCatalog(void Function(ProviderOrFamily) invalidate) {
     albumSongsProvider,
     artistsPageProvider,
     artistSongsProvider,
+    artistNamesProvider,
+    genresProvider,
   ]) {
     invalidate(p);
   }

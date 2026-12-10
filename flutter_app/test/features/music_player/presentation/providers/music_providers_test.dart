@@ -193,6 +193,8 @@ void main() {
         albumSongsProvider,
         artistsPageProvider,
         artistSongsProvider,
+        artistNamesProvider,
+        genresProvider,
       ]);
     });
   });

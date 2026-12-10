@@ -89,27 +89,7 @@ pub async fn admin_upload_picture(
 async fn save_picture(s: &AppState, u: User, mp: Multipart) -> ApiResult<Json<UserOut>> {
     let mut parts = media::read_multipart(mp).await?;
     let file = media::required(&mut parts, "file")?;
-    if !file
-        .content_type
-        .as_deref()
-        .unwrap_or_default()
-        .starts_with("image/")
-    {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "File provided is not an image",
-        ));
-    }
-    let dir = s.cfg.media_dir.clone();
-    let name = tokio::task::spawn_blocking(move || media::save_webp(&file.data, &dir, "profile"))
-        .await
-        .unwrap()
-        .ok_or_else(|| {
-            err(
-                StatusCode::BAD_REQUEST,
-                "File provided is not a valid image",
-            )
-        })?;
+    let name = media::save_image(&s.cfg.media_dir, file, "profile", 1024).await?;
     sqlx::query("UPDATE users SET profile_picture = $1 WHERE id = $2")
         .bind(&name)
         .bind(u.id)

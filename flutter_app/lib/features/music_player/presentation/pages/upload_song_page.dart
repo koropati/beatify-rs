@@ -5,7 +5,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:dio/dio.dart';
 import '../../domain/entities/album_entity.dart';
 import '../providers/music_providers.dart';
+import '../../../../core/web_files/file_drop.dart';
 import '../../../../core/widgets/max_width.dart';
+import '../../../../core/widgets/search_select_field.dart';
 import '../../../../core/theme/app_theme.dart';
 
 enum _Status { waiting, uploading, done, failed }
@@ -30,10 +32,9 @@ class UploadSongPage extends ConsumerStatefulWidget {
 }
 
 class _UploadSongPageState extends ConsumerState<UploadSongPage> {
-  // Dimiliki Autocomplete; disimpan untuk membaca nilainya saat upload.
-  TextEditingController? _artist;
+  String? _artist;
+  String? _genre;
   final _album = TextEditingController();
-  final _genre = TextEditingController();
   final _tracks = <_Track>[];
   PlatformFile? _cover;
   bool _uploading = false;
@@ -41,7 +42,6 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
   @override
   void dispose() {
     _album.dispose();
-    _genre.dispose();
     for (final t in _tracks) {
       t.title.dispose();
     }
@@ -70,10 +70,14 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
       allowMultiple: true,
       withData: kIsWeb,
     );
-    if (result == null) return;
-    final ok = result.files.where((f) => isSupportedAudio(f.name)).toList()
+    if (result != null) _addAudio(result.files);
+  }
+
+  /// Tambah file audio (dari pemilih file atau diseret ke area pilih file).
+  void _addAudio(List<PlatformFile> files) {
+    final ok = files.where((f) => isSupportedAudio(f.name)).toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final skipped = result.files.length - ok.length;
+    final skipped = files.length - ok.length;
     final have = _tracks.map((t) => t.file.name).toSet();
     setState(() {
       _tracks.addAll(ok.where((f) => !have.contains(f.name)).map(_Track.new));
@@ -108,7 +112,7 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
   }
 
   Future<void> _upload() async {
-    final artist = _artist?.text.trim() ?? '';
+    final artist = _artist?.trim() ?? '';
     final pending = _tracks.where((t) => t.status != _Status.done).toList();
     if (artist.isEmpty || pending.isEmpty) {
       _snack('Isi nama artis dan pilih minimal satu file audio', error: true);
@@ -134,7 +138,7 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
           'title': t.title.text.trim(),
           'artist': artist,
           if (_album.text.trim().isNotEmpty) 'album': _album.text.trim(),
-          if (_genre.text.trim().isNotEmpty) 'genre': _genre.text.trim(),
+          if (_genre != null) 'genre': _genre!.trim(),
           'audio_file': await _multipart(t.file),
           if (_cover != null) 'cover_image': await _multipart(_cover!),
         });
@@ -174,6 +178,8 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
     final done = _tracks.where((t) => t.status == _Status.done).length;
+    final artists = ref.watch(artistNamesProvider);
+    final genres = ref.watch(genresProvider);
 
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -197,76 +203,82 @@ class _UploadSongPageState extends ConsumerState<UploadSongPage> {
           ),
         ),
         const SizedBox(height: 16),
-        Autocomplete<String>(
-          optionsBuilder: (v) {
-            final q = v.text.toLowerCase();
-            if (q.isEmpty) return const [];
-            return ref
-                .read(knownArtistsProvider)
-                .where((a) => a.toLowerCase().contains(q));
-          },
-          fieldViewBuilder: (context, controller, focus, onSubmit) {
-            _artist = controller;
-            return TextField(
-              controller: controller,
-              focusNode: focus,
-              enabled: !_uploading,
-              decoration: const InputDecoration(
-                labelText: 'Artis',
-                prefixIcon: Icon(Icons.person_outline_rounded),
-              ),
-            );
-          },
+        SearchSelectField(
+          label: 'Artis',
+          icon: Icons.person_outline_rounded,
+          value: _artist,
+          options: artists.valueOrNull ?? const [],
+          loading: artists.isLoading,
+          enabled: !_uploading,
+          onChanged: (v) => setState(() => _artist = v),
         ),
         const SizedBox(height: 16),
-        TextField(
-          controller: _genre,
+        SearchSelectField(
+          label: 'Genre (opsional)',
+          icon: Icons.category_outlined,
+          value: _genre,
+          options: genres.valueOrNull ?? const [],
+          loading: genres.isLoading,
           enabled: !_uploading,
-          decoration: const InputDecoration(
-            labelText: 'Genre (opsional)',
-            helperText: 'Mis. Pop, Rock, Dangdut — dipakai untuk rekomendasi',
-            prefixIcon: Icon(Icons.category_outlined),
-          ),
+          clearable: true,
+          helperText: 'Dipakai untuk rekomendasi & mix',
+          onChanged: (v) => setState(() => _genre = v),
         ),
       ],
     );
 
-    final trackList = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
+    final trackList = FileDropZone(
+      enabled: !_uploading,
+      onDrop: _addAudio,
+      builder: (_, hovering) => Container(
+        // Saat file diseret di atas daftar lagu yang sudah terisi.
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: hovering && _tracks.isNotEmpty
+                ? AppColors.accent
+                : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Text(
-                _tracks.isEmpty
-                    ? 'Lagu'
-                    : 'Lagu (${_tracks.length})${_uploading ? ' · $done selesai' : ''}',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _tracks.isEmpty
+                        ? 'Lagu'
+                        : 'Lagu (${_tracks.length})${_uploading ? ' · $done selesai' : ''}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                if (_tracks.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: _uploading ? null : _pickAudio,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Tambah'),
+                  ),
+              ],
             ),
-            if (_tracks.isNotEmpty)
-              TextButton.icon(
-                onPressed: _uploading ? null : _pickAudio,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Tambah'),
-              ),
+            const SizedBox(height: 12),
+            if (_tracks.isEmpty)
+              _DropZone(onTap: _pickAudio, hovering: hovering)
+            else
+              for (final (i, t) in _tracks.indexed)
+                _TrackRow(
+                  number: i + 1,
+                  track: t,
+                  locked: _uploading || t.status == _Status.done,
+                  onRemove: () => setState(() {
+                    _tracks.remove(t);
+                    t.title.dispose();
+                  }),
+                ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (_tracks.isEmpty)
-          _DropZone(onTap: _pickAudio)
-        else
-          for (final (i, t) in _tracks.indexed)
-            _TrackRow(
-              number: i + 1,
-              track: t,
-              locked: _uploading || t.status == _Status.done,
-              onRemove: () => setState(() {
-                _tracks.remove(t);
-                t.title.dispose();
-              }),
-            ),
-      ],
+      ),
     );
 
     return PopScope(
@@ -420,16 +432,24 @@ class _CoverPicker extends StatelessWidget {
 }
 
 class _DropZone extends StatelessWidget {
-  const _DropZone({required this.onTap});
+  const _DropZone({required this.onTap, this.hovering = false});
   final VoidCallback onTap;
+
+  /// File sedang diseret di atas area ini.
+  final bool hovering;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surface,
+      color: hovering
+          ? AppColors.accent.withValues(alpha: 0.08)
+          : AppColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border, width: 1.5),
+        side: BorderSide(
+          color: hovering ? AppColors.accent : AppColors.border,
+          width: hovering ? 2 : 1.5,
+        ),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -451,8 +471,8 @@ class _DropZone extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Pilih file audio',
+              Text(
+                hovering ? 'Lepaskan untuk menambahkan' : 'Pilih file audio',
                 style: TextStyle(
                   color: AppColors.text,
                   fontSize: 16,
@@ -460,8 +480,10 @@ class _DropZone extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'Bisa pilih banyak sekaligus · .mp3 atau .opus',
+              Text(
+                kIsWeb
+                    ? 'Klik atau seret file ke sini · bisa banyak sekaligus · .mp3 atau .opus'
+                    : 'Bisa pilih banyak sekaligus · .mp3 atau .opus',
                 textAlign: TextAlign.center,
               ),
             ],

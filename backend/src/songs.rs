@@ -203,43 +203,195 @@ struct ArtistRow {
     name: String,
     song_count: i64,
     cover: Option<String>,
+    photo: Option<String>,
+    backdrop: Option<String>,
+    description: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct ArtistOut {
     pub(crate) name: String,
     pub(crate) song_count: i64,
+    /// Foto artis (diisi admin), atau cover lagu pertamanya.
     pub(crate) cover_image_url: Option<String>,
+    pub(crate) backdrop_url: Option<String>,
+    pub(crate) description: Option<String>,
+}
+
+/// Profil artis yang diisi admin.
+#[derive(FromRow, Default)]
+pub struct ArtistProfile {
+    pub name: String,
+    pub photo_path: Option<String>,
+    pub backdrop_path: Option<String>,
+    pub description: Option<String>,
+}
+
+impl AppState {
+    /// [cover] = cover lagu pertama, dipakai bila admin belum memberi foto.
+    pub(crate) fn artist_out(
+        &self,
+        name: String,
+        song_count: i64,
+        cover: Option<&str>,
+        p: Option<&ArtistProfile>,
+    ) -> ArtistOut {
+        let p = p.map(|p| {
+            (
+                p.photo_path.as_deref(),
+                p.backdrop_path.as_deref(),
+                &p.description,
+            )
+        });
+        let (photo, backdrop, description) = p.unwrap_or((None, None, &None));
+        ArtistOut {
+            name,
+            song_count,
+            cover_image_url: photo.or(cover).map(|c| self.media_url(c)),
+            backdrop_url: backdrop.map(|b| self.media_url(b)),
+            description: description.clone(),
+        }
+    }
+}
+
+pub async fn artist_profiles(s: &AppState) -> ApiResult<Vec<ArtistProfile>> {
+    Ok(sqlx::query_as("SELECT * FROM artist_profiles")
+        .fetch_all(&s.db)
+        .await?)
 }
 
 /// Artis = lagu dengan nama artis sama (di-trim), terpopuler (paling sering
-/// diputar) dulu. Cover = cover lagu pertamanya. `q` mencari di nama artis.
+/// diputar) dulu. `q` mencari di nama artis; [exact] = satu artis bernama itu.
+async fn query_artists(
+    s: &AppState,
+    q: Option<String>,
+    limit: i64,
+    skip: i64,
+    exact: Option<&str>,
+) -> ApiResult<Vec<ArtistOut>> {
+    let rows: Vec<ArtistRow> = sqlx::query_as(concat!(
+        "SELECT trim(artist) AS name, COUNT(*) AS song_count,
+                (array_agg(cover_image_path ORDER BY songs.id) FILTER (WHERE cover_image_path IS NOT NULL))[1] AS cover,
+                MAX(ap.photo_path) AS photo, MAX(ap.backdrop_path) AS backdrop,
+                MAX(ap.description) AS description
+         FROM songs ",
+        play_counts!(),
+        " LEFT JOIN artist_profiles ap ON ap.name = trim(songs.artist)
+         WHERE trim(artist) <> '' AND ($1::text IS NULL OR strpos(lower(artist), $1) > 0)
+           AND ($4::text IS NULL OR trim(artist) = trim($4))
+         GROUP BY trim(artist)
+         ORDER BY COALESCE(SUM(pc.n), 0) DESC, COUNT(*) DESC, trim(artist) LIMIT $2 OFFSET $3"
+    ))
+    .bind(q)
+    .bind(limit)
+    .bind(skip)
+    .bind(exact)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let p = ArtistProfile {
+                photo_path: r.photo,
+                backdrop_path: r.backdrop,
+                description: r.description,
+                ..Default::default()
+            };
+            s.artist_out(r.name, r.song_count, r.cover.as_deref(), Some(&p))
+        })
+        .collect())
+}
+
 pub async fn artists(
     State(s): State<AppState>,
     Query(p): Query<Page>,
 ) -> ApiResult<Json<Vec<ArtistOut>>> {
-    let rows: Vec<ArtistRow> = sqlx::query_as(concat!(
-        "SELECT trim(artist) AS name, COUNT(*) AS song_count,
-                (array_agg(cover_image_path ORDER BY songs.id) FILTER (WHERE cover_image_path IS NOT NULL))[1] AS cover
-         FROM songs ",
-        play_counts!(),
-        " WHERE trim(artist) <> '' AND ($1::text IS NULL OR strpos(lower(artist), $1) > 0)
-         GROUP BY trim(artist)
-         ORDER BY COALESCE(SUM(pc.n), 0) DESC, COUNT(*) DESC, trim(artist) LIMIT $2 OFFSET $3"
-    ))
-    .bind(p.q())
-    .bind(p.limit())
-    .bind(p.skip())
-    .fetch_all(&s.db)
-    .await?;
     Ok(Json(
-        rows.into_iter()
-            .map(|r| ArtistOut {
-                cover_image_url: r.cover.as_deref().map(|c| s.media_url(c)),
-                name: r.name,
-                song_count: r.song_count,
-            })
-            .collect(),
+        query_artists(&s, p.q(), p.limit(), p.skip(), None).await?,
+    ))
+}
+
+async fn find_artist(s: &AppState, name: &str) -> ApiResult<ArtistOut> {
+    query_artists(s, None, 1, 0, Some(name))
+        .await?
+        .pop()
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "Artist not found"))
+}
+
+/// Detail satu artis (foto, backdrop, deskripsi, jumlah lagu).
+pub async fn artist_info(
+    State(s): State<AppState>,
+    Query(a): Query<AlbumName>,
+) -> ApiResult<Json<ArtistOut>> {
+    Ok(Json(find_artist(&s, &a.name).await?))
+}
+
+/// Admin mengubah profil artis (multipart): `name` wajib; `description`
+/// (kosong = hapus), `photo`, dan `backdrop` opsional.
+pub async fn admin_update_artist(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    mp: Multipart,
+) -> ApiResult<Json<ArtistOut>> {
+    admin.require_admin()?;
+    let mut parts = media::read_multipart(mp).await?;
+    let name = media::text(media::required(&mut parts, "name")?)?
+        .trim()
+        .to_string();
+    find_artist(&s, &name).await?;
+    let description = parts
+        .remove("description")
+        .map(media::text)
+        .transpose()?
+        .map(|d| d.trim().to_string());
+    let dir = &s.cfg.media_dir;
+    let photo = match parts.remove("photo") {
+        Some(p) => Some(media::save_image(dir, p, "artist", 1024).await?),
+        None => None,
+    };
+    let backdrop = match parts.remove("backdrop") {
+        Some(p) => Some(media::save_image(dir, p, "backdrop", 1920).await?),
+        None => None,
+    };
+    let old: ArtistProfile = sqlx::query_as("SELECT * FROM artist_profiles WHERE name = $1")
+        .bind(&name)
+        .fetch_optional(&s.db)
+        .await?
+        .unwrap_or_default();
+    sqlx::query(
+        "INSERT INTO artist_profiles (name, photo_path, backdrop_path, description)
+         VALUES ($1, $2, $3, NULLIF($4, ''))
+         ON CONFLICT (name) DO UPDATE SET
+           photo_path = COALESCE($2, artist_profiles.photo_path),
+           backdrop_path = COALESCE($3, artist_profiles.backdrop_path),
+           description = CASE WHEN $5 THEN NULLIF($4, '') ELSE artist_profiles.description END",
+    )
+    .bind(&name)
+    .bind(&photo)
+    .bind(&backdrop)
+    .bind(description.as_deref().unwrap_or_default())
+    .bind(description.is_some())
+    .execute(&s.db)
+    .await?;
+    // Gambar lama yang diganti dihapus dari disk.
+    if photo.is_some() {
+        media::remove(dir, old.photo_path.as_deref()).await;
+    }
+    if backdrop.is_some() {
+        media::remove(dir, old.backdrop_path.as_deref()).await;
+    }
+    Ok(Json(find_artist(&s, &name).await?))
+}
+
+/// Genre yang sudah dipakai lagu (untuk pilihan di form upload).
+pub async fn genres(State(s): State<AppState>) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(
+        sqlx::query_scalar(
+            "SELECT g FROM (SELECT DISTINCT trim(genre) AS g FROM songs
+             WHERE trim(coalesce(genre, '')) <> '') x ORDER BY lower(g), g",
+        )
+        .fetch_all(&s.db)
+        .await?,
     ))
 }
 

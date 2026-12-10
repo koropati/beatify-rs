@@ -64,10 +64,14 @@ pub fn text(part: Part) -> ApiResult<String> {
 /// Ubah gambar apa pun jadi WebP terkompresi (sisi terpanjang maks 1024 px, kualitas 80).
 /// Mengembalikan nama file relatif terhadap `dir`, atau None bila bukan gambar valid.
 pub fn save_webp(raw: &[u8], dir: &Path, prefix: &str) -> Option<String> {
-    const MAX: u32 = 1024;
+    save_webp_max(raw, dir, prefix, 1024)
+}
+
+/// Seperti [save_webp] dengan batas sisi terpanjang [max] px (mis. backdrop lebar).
+pub fn save_webp_max(raw: &[u8], dir: &Path, prefix: &str, max: u32) -> Option<String> {
     let mut img = image::load_from_memory(raw).ok()?;
-    if img.width() > MAX || img.height() > MAX {
-        img = img.thumbnail(MAX, MAX);
+    if img.width() > max || img.height() > max {
+        img = img.thumbnail(max, max);
     }
     let (w, h) = (img.width(), img.height());
     let encoded = if img.color().has_alpha() {
@@ -79,6 +83,37 @@ pub fn save_webp(raw: &[u8], dir: &Path, prefix: &str) -> Option<String> {
     std::fs::create_dir_all(dir).ok()?;
     std::fs::write(dir.join(&name), &*encoded).ok()?;
     Some(name)
+}
+
+/// Simpan unggahan gambar sebagai WebP (sisi terpanjang maks [max] px).
+/// 400 bila bukan gambar atau gambar rusak.
+pub async fn save_image(
+    dir: &Path,
+    part: Part,
+    prefix: &'static str,
+    max: u32,
+) -> ApiResult<String> {
+    if !part
+        .content_type
+        .as_deref()
+        .unwrap_or_default()
+        .starts_with("image/")
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "File provided is not an image",
+        ));
+    }
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || save_webp_max(&part.data, &dir, prefix, max))
+        .await
+        .unwrap()
+        .ok_or_else(|| {
+            err(
+                StatusCode::BAD_REQUEST,
+                "File provided is not a valid image",
+            )
+        })
 }
 
 /// Hapus file media lama; diam saja bila sudah tidak ada.

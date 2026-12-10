@@ -41,6 +41,14 @@ abstract class MusicRepository {
     String query = '',
   });
   Future<Either<Exception, List<SongEntity>>> getArtistSongs(String name);
+  Future<Either<Exception, ArtistEntity>> getArtist(String name);
+  Future<Either<Exception, ArtistEntity>> updateArtist(
+    String name, {
+    String? description,
+    UploadImage? photo,
+    UploadImage? backdrop,
+  });
+  Future<Either<Exception, List<String>>> getGenres();
   Future<Either<Exception, List<SongEntity>>> getLocalSongs();
   Future<Either<Exception, void>> updateLocalSongMetadata(
     String songId, {
