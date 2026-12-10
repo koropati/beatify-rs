@@ -12,20 +12,31 @@ void main() {
   late MockAdminRepositoryImpl mockRepo;
 
   final user = UserEntity(
-    id: 1, username: 'u', email: 'u@test.com', role: 'user', isVerified: false,
+    id: 1,
+    username: 'u',
+    email: 'u@test.com',
+    role: 'user',
+    isVerified: false,
   );
   final song = SongEntity(
-    id: '1', title: 'T', artist: 'A', duration: 100, uri: 'http://x/1', isLocal: false,
+    id: '1',
+    title: 'T',
+    artist: 'A',
+    duration: 100,
+    uri: 'http://x/1',
+    isLocal: false,
   );
 
   setUp(() {
     mockRepo = MockAdminRepositoryImpl();
   });
 
-  ProviderContainer makeContainer() => ProviderContainer(overrides: [
-        adminRepositoryProvider.overrideWithValue(mockRepo),
-        currentUserIdProvider.overrideWithValue(99),
-      ]);
+  ProviderContainer makeContainer() => ProviderContainer(
+    overrides: [
+      adminRepositoryProvider.overrideWithValue(mockRepo),
+      currentUserIdProvider.overrideWithValue(99),
+    ],
+  );
 
   group('allUsersProvider', () {
     test('returns users on success', () async {
@@ -38,7 +49,11 @@ void main() {
 
     test('excludes the signed-in user', () async {
       final me = UserEntity(
-        id: 99, username: 'me', email: 'me@test.com', role: 'admin', isVerified: true,
+        id: 99,
+        username: 'me',
+        email: 'me@test.com',
+        role: 'admin',
+        isVerified: true,
       );
       when(mockRepo.getAllUsers()).thenAnswer((_) async => Right([me, user]));
       final container = makeContainer();
@@ -48,16 +63,23 @@ void main() {
     });
 
     test('throws on failure', () async {
-      when(mockRepo.getAllUsers()).thenAnswer((_) async => Left(Exception('boom')));
+      when(
+        mockRepo.getAllUsers(),
+      ).thenAnswer((_) async => Left(Exception('boom')));
       final container = makeContainer();
       addTearDown(container.dispose);
-      expect(() => container.read(allUsersProvider.future), throwsA(isA<Exception>()));
+      expect(
+        () => container.read(allUsersProvider.future),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 
   group('unverifiedUsersProvider', () {
     test('returns users on success', () async {
-      when(mockRepo.getUnverifiedUsers()).thenAnswer((_) async => Right([user]));
+      when(
+        mockRepo.getUnverifiedUsers(),
+      ).thenAnswer((_) async => Right([user]));
       final container = makeContainer();
       addTearDown(container.dispose);
       final result = await container.read(unverifiedUsersProvider.future);
@@ -65,10 +87,15 @@ void main() {
     });
 
     test('throws on failure', () async {
-      when(mockRepo.getUnverifiedUsers()).thenAnswer((_) async => Left(Exception('boom')));
+      when(
+        mockRepo.getUnverifiedUsers(),
+      ).thenAnswer((_) async => Left(Exception('boom')));
       final container = makeContainer();
       addTearDown(container.dispose);
-      expect(() => container.read(unverifiedUsersProvider.future), throwsA(isA<Exception>()));
+      expect(
+        () => container.read(unverifiedUsersProvider.future),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 
@@ -82,10 +109,15 @@ void main() {
     });
 
     test('throws on failure', () async {
-      when(mockRepo.getAllSongs()).thenAnswer((_) async => Left(Exception('boom')));
+      when(
+        mockRepo.getAllSongs(),
+      ).thenAnswer((_) async => Left(Exception('boom')));
       final container = makeContainer();
       addTearDown(container.dispose);
-      expect(() => container.read(allSongsAdminProvider.future), throwsA(isA<Exception>()));
+      expect(
+        () => container.read(allSongsAdminProvider.future),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 

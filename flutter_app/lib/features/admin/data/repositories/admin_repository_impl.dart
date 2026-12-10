@@ -37,6 +37,29 @@ class AdminRepositoryImpl implements AdminRepository {
   }
 
   @override
+  Future<Either<Exception, UserEntity>> createUser({
+    required String username,
+    required String email,
+    required String password,
+    required String role,
+    required bool isVerified,
+  }) async {
+    try {
+      return Right(
+        await remoteDataSource.createUser(
+          username: username,
+          email: email,
+          password: password,
+          role: role,
+          isVerified: isVerified,
+        ),
+      );
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Exception, UserEntity>> updateUser(
     int userId, {
     String? username,

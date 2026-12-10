@@ -197,6 +197,37 @@ class MockAdminRemoteDataSource extends _i1.Mock
           as _i14.Future<_i2.UserEntity>);
 
   @override
+  _i14.Future<_i2.UserEntity> createUser({
+    required String? username,
+    required String? email,
+    required String? password,
+    required String? role,
+    required bool? isVerified,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#createUser, [], {
+              #username: username,
+              #email: email,
+              #password: password,
+              #role: role,
+              #isVerified: isVerified,
+            }),
+            returnValue: _i14.Future<_i2.UserEntity>.value(
+              _FakeUserEntity_0(
+                this,
+                Invocation.method(#createUser, [], {
+                  #username: username,
+                  #email: email,
+                  #password: password,
+                  #role: role,
+                  #isVerified: isVerified,
+                }),
+              ),
+            ),
+          )
+          as _i14.Future<_i2.UserEntity>);
+
+  @override
   _i14.Future<_i2.UserEntity> updateUser(
     int? userId, {
     String? username,
@@ -337,6 +368,38 @@ class MockAdminRepositoryImpl extends _i1.Mock
                   _FakeEither_3<Exception, _i2.UserEntity>(
                     this,
                     Invocation.method(#verifyUser, [userId]),
+                  ),
+                ),
+          )
+          as _i14.Future<_i5.Either<Exception, _i2.UserEntity>>);
+
+  @override
+  _i14.Future<_i5.Either<Exception, _i2.UserEntity>> createUser({
+    required String? username,
+    required String? email,
+    required String? password,
+    required String? role,
+    required bool? isVerified,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#createUser, [], {
+              #username: username,
+              #email: email,
+              #password: password,
+              #role: role,
+              #isVerified: isVerified,
+            }),
+            returnValue:
+                _i14.Future<_i5.Either<Exception, _i2.UserEntity>>.value(
+                  _FakeEither_3<Exception, _i2.UserEntity>(
+                    this,
+                    Invocation.method(#createUser, [], {
+                      #username: username,
+                      #email: email,
+                      #password: password,
+                      #role: role,
+                      #isVerified: isVerified,
+                    }),
                   ),
                 ),
           )

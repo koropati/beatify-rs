@@ -6,6 +6,13 @@ abstract class AdminRepository {
   Future<Either<Exception, List<UserEntity>>> getAllUsers();
   Future<Either<Exception, List<UserEntity>>> getUnverifiedUsers();
   Future<Either<Exception, UserEntity>> verifyUser(int userId);
+  Future<Either<Exception, UserEntity>> createUser({
+    required String username,
+    required String email,
+    required String password,
+    required String role,
+    required bool isVerified,
+  });
   Future<Either<Exception, UserEntity>> updateUser(
     int userId, {
     String? username,

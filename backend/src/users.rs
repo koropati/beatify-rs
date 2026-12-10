@@ -150,6 +150,54 @@ pub async fn verify(
     Ok(Json(s.user_out(find_user(&s, id).await?)))
 }
 
+fn check_role(role: Option<&str>) -> ApiResult<()> {
+    if role.is_some_and(|r| r != "user" && r != "admin") {
+        return Err(err(StatusCode::BAD_REQUEST, "Invalid role"));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct AdminCreateUser {
+    username: String,
+    email: String,
+    password: String,
+    role: Option<String>,
+    is_verified: Option<bool>,
+}
+
+/// Admin membuat akun langsung (default: role user, sudah terverifikasi).
+pub async fn create(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    JsonIn(req): JsonIn<AdminCreateUser>,
+) -> ApiResult<Json<UserOut>> {
+    admin.require_admin()?;
+    if req.username.trim().is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "Username is required"));
+    }
+    if req.password.chars().count() < 6 {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "Password must be at least 6 characters",
+        ));
+    }
+    validate_email(&req.email)?;
+    check_role(req.role.as_deref())?;
+    ensure_free(&s, Some(&req.email), Some(&req.username), 0).await?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO users (email, username, hashed_password, role, is_verified) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+    )
+    .bind(&req.email)
+    .bind(req.username.trim())
+    .bind(hash_password(req.password).await)
+    .bind(req.role.as_deref().unwrap_or("user"))
+    .bind(req.is_verified.unwrap_or(true))
+    .fetch_one(&s.db)
+    .await?;
+    Ok(Json(s.user_out(find_user(&s, id).await?)))
+}
+
 #[derive(Deserialize)]
 pub struct AdminUpdateUser {
     username: Option<String>,
@@ -176,13 +224,7 @@ pub async fn admin_update(
     }
     ensure_free(&s, None, username.as_deref(), id).await?;
     ensure_free(&s, email.as_deref(), None, id).await?;
-    if req
-        .role
-        .as_deref()
-        .is_some_and(|r| r != "user" && r != "admin")
-    {
-        return Err(err(StatusCode::BAD_REQUEST, "Invalid role"));
-    }
+    check_role(req.role.as_deref())?;
     sqlx::query(
         "UPDATE users SET username = COALESCE($1, username), email = COALESCE($2, email),
          role = COALESCE($3, role), is_verified = COALESCE($4, is_verified) WHERE id = $5",

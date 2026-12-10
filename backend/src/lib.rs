@@ -205,7 +205,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/users/me", get(users::me).put(users::update_me))
         .route("/api/users/me/password", put(users::change_password))
         .route("/api/users/me/picture", post(users::upload_picture))
-        .route("/api/admin/users", get(users::list))
+        .route("/api/admin/users", get(users::list).post(users::create))
         .route("/api/admin/users/unverified", get(users::unverified))
         .route("/api/admin/users/{id}", put(users::admin_update))
         .route("/api/admin/users/{id}/verify", put(users::verify))

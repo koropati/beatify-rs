@@ -834,6 +834,11 @@ async fn admin_endpoints_require_admin(db: PgPool) {
     let (_a, u) = t.admin_and_user().await;
     for (m, uri, body) in [
         ("GET", "/api/admin/users", None),
+        (
+            "POST",
+            "/api/admin/users",
+            Some(json!({"username": "n", "email": "n@test.com", "password": "rahasia"})),
+        ),
         ("GET", "/api/admin/users/unverified", None),
         ("PUT", "/api/admin/users/1/verify", None),
         ("PUT", "/api/admin/users/1", Some(json!({}))),
@@ -980,6 +985,77 @@ async fn admin_update_user(db: PgPool) {
         .call("PUT", "/api/admin/users/999", Some(&a), Some(json!({})))
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn admin_create_user(db: PgPool) {
+    let t = setup(db).await;
+    let a = t.admin().await;
+    let post = |body: Value| {
+        let a = a.clone();
+        let t = &t;
+        async move {
+            t.call("POST", "/api/admin/users", Some(&a), Some(body))
+                .await
+        }
+    };
+    let ok = json!({"username": " budi ", "email": "budi@test.com", "password": "rahasia"});
+    let r = post(ok.clone()).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let j = r.json();
+    assert_eq!(
+        (
+            j["username"].as_str(),
+            j["role"].as_str(),
+            j["is_verified"].as_bool()
+        ),
+        (Some("budi"), Some("user"), Some(true))
+    );
+    // Akun baru langsung bisa login.
+    assert_eq!(t.login("budi", "rahasia").await.status, StatusCode::OK);
+
+    let r = post(json!({"username": "siti", "email": "siti@test.com", "password": "rahasia", "role": "admin", "is_verified": false})).await;
+    assert_eq!(
+        (r.json()["role"].as_str(), r.json()["is_verified"].as_bool()),
+        (Some("admin"), Some(false))
+    );
+
+    for (body, status, detail) in [
+        (
+            json!({"username": "  ", "email": "x@test.com", "password": "rahasia"}),
+            StatusCode::BAD_REQUEST,
+            "Username is required",
+        ),
+        (
+            json!({"username": "x", "email": "x@test.com", "password": "12345"}),
+            StatusCode::BAD_REQUEST,
+            "Password must be at least 6 characters",
+        ),
+        (
+            json!({"username": "x", "email": "x@test.com", "password": "rahasia", "role": "root"}),
+            StatusCode::BAD_REQUEST,
+            "Invalid role",
+        ),
+        (
+            json!({"username": "budi", "email": "x@test.com", "password": "rahasia"}),
+            StatusCode::BAD_REQUEST,
+            "Username already taken",
+        ),
+        (
+            json!({"username": "x", "email": "budi@test.com", "password": "rahasia"}),
+            StatusCode::BAD_REQUEST,
+            "Email already registered",
+        ),
+    ] {
+        let r = post(body).await;
+        assert_eq!((r.status, r.detail().as_str()), (status, detail));
+    }
+    assert_eq!(
+        post(json!({"username": "x", "email": "bad", "password": "rahasia"}))
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 }
 
 // ---------- Songs ----------

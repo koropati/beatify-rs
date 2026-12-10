@@ -10,10 +10,19 @@ void main() {
   late AdminRepositoryImpl repo;
 
   final user = UserEntity(
-    id: 1, username: 'u', email: 'u@test.com', role: 'user', isVerified: false,
+    id: 1,
+    username: 'u',
+    email: 'u@test.com',
+    role: 'user',
+    isVerified: false,
   );
   final song = SongEntity(
-    id: '1', title: 'T', artist: 'A', duration: 100, uri: 'http://x/1', isLocal: false,
+    id: '1',
+    title: 'T',
+    artist: 'A',
+    duration: 100,
+    uri: 'http://x/1',
+    isLocal: false,
   );
 
   setUp(() {
@@ -54,25 +63,86 @@ void main() {
     });
   });
 
-  group('updateUser', () {
+  group('createUser', () {
+    Future<dynamic> stub() => mockRemote.createUser(
+      username: anyNamed('username'),
+      email: anyNamed('email'),
+      password: anyNamed('password'),
+      role: anyNamed('role'),
+      isVerified: anyNamed('isVerified'),
+    );
     test('Right on success and forwards args', () async {
-      when(mockRemote.updateUser(any,
-              username: anyNamed('username'),
-              email: anyNamed('email'),
-              role: anyNamed('role'),
-              isVerified: anyNamed('isVerified')))
-          .thenAnswer((_) async => user);
-      final result = await repo.updateUser(1, username: 'n', email: 'e@t.com', role: 'admin', isVerified: true);
+      when(stub()).thenAnswer((_) async => user);
+      final result = await repo.createUser(
+        username: 'n',
+        email: 'e@t.com',
+        password: 'rahasia',
+        role: 'user',
+        isVerified: true,
+      );
       expect(result.isRight(), true);
-      verify(mockRemote.updateUser(1, username: 'n', email: 'e@t.com', role: 'admin', isVerified: true)).called(1);
+      verify(
+        mockRemote.createUser(
+          username: 'n',
+          email: 'e@t.com',
+          password: 'rahasia',
+          role: 'user',
+          isVerified: true,
+        ),
+      ).called(1);
     });
     test('Left on error', () async {
-      when(mockRemote.updateUser(any,
-              username: anyNamed('username'),
-              email: anyNamed('email'),
-              role: anyNamed('role'),
-              isVerified: anyNamed('isVerified')))
-          .thenThrow(Exception('x'));
+      when(stub()).thenThrow(Exception('x'));
+      final result = await repo.createUser(
+        username: 'n',
+        email: 'e@t.com',
+        password: 'rahasia',
+        role: 'user',
+        isVerified: true,
+      );
+      expect(result.isLeft(), true);
+    });
+  });
+
+  group('updateUser', () {
+    test('Right on success and forwards args', () async {
+      when(
+        mockRemote.updateUser(
+          any,
+          username: anyNamed('username'),
+          email: anyNamed('email'),
+          role: anyNamed('role'),
+          isVerified: anyNamed('isVerified'),
+        ),
+      ).thenAnswer((_) async => user);
+      final result = await repo.updateUser(
+        1,
+        username: 'n',
+        email: 'e@t.com',
+        role: 'admin',
+        isVerified: true,
+      );
+      expect(result.isRight(), true);
+      verify(
+        mockRemote.updateUser(
+          1,
+          username: 'n',
+          email: 'e@t.com',
+          role: 'admin',
+          isVerified: true,
+        ),
+      ).called(1);
+    });
+    test('Left on error', () async {
+      when(
+        mockRemote.updateUser(
+          any,
+          username: anyNamed('username'),
+          email: anyNamed('email'),
+          role: anyNamed('role'),
+          isVerified: anyNamed('isVerified'),
+        ),
+      ).thenThrow(Exception('x'));
       expect((await repo.updateUser(1, username: 'n')).isLeft(), true);
     });
   });
@@ -90,21 +160,34 @@ void main() {
 
   group('updateSong', () {
     test('Right on success and forwards args', () async {
-      when(mockRemote.updateSong(any,
-              title: anyNamed('title'),
-              artist: anyNamed('artist'),
-              album: anyNamed('album')))
-          .thenAnswer((_) async => song);
-      final result = await repo.updateSong(1, title: 'T', artist: 'A', album: 'Al');
+      when(
+        mockRemote.updateSong(
+          any,
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+        ),
+      ).thenAnswer((_) async => song);
+      final result = await repo.updateSong(
+        1,
+        title: 'T',
+        artist: 'A',
+        album: 'Al',
+      );
       expect(result.isRight(), true);
-      verify(mockRemote.updateSong(1, title: 'T', artist: 'A', album: 'Al')).called(1);
+      verify(
+        mockRemote.updateSong(1, title: 'T', artist: 'A', album: 'Al'),
+      ).called(1);
     });
     test('Left on error', () async {
-      when(mockRemote.updateSong(any,
-              title: anyNamed('title'),
-              artist: anyNamed('artist'),
-              album: anyNamed('album')))
-          .thenThrow(Exception('x'));
+      when(
+        mockRemote.updateSong(
+          any,
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+        ),
+      ).thenThrow(Exception('x'));
       expect((await repo.updateSong(1, title: 'T')).isLeft(), true);
     });
   });

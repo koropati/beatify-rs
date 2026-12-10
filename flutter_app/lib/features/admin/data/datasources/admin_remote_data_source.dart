@@ -7,6 +7,13 @@ abstract class AdminRemoteDataSource {
   Future<List<UserEntity>> getAllUsers();
   Future<List<UserEntity>> getUnverifiedUsers();
   Future<UserEntity> verifyUser(int userId);
+  Future<UserEntity> createUser({
+    required String username,
+    required String email,
+    required String password,
+    required String role,
+    required bool isVerified,
+  });
   Future<UserEntity> updateUser(
     int userId, {
     String? username,
@@ -62,6 +69,32 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
       throw Exception("Failed to verify user");
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error verifying user");
+    }
+  }
+
+  @override
+  Future<UserEntity> createUser({
+    required String username,
+    required String email,
+    required String password,
+    required String role,
+    required bool isVerified,
+  }) async {
+    try {
+      final response = await dio.post(
+        '/admin/users',
+        data: {
+          'username': username,
+          'email': email,
+          'password': password,
+          'role': role,
+          'is_verified': isVerified,
+        },
+      );
+      if (response.statusCode == 200) return UserEntity.fromJson(response.data);
+      throw Exception("Failed to create user");
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error creating user");
     }
   }
 

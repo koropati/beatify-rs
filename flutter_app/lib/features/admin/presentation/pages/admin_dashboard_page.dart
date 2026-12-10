@@ -26,6 +26,25 @@ class AdminDashboardPage extends ConsumerWidget {
               color: Colors.white,
             ),
           ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Builder(
+                builder: (context) =>
+                    MediaQuery.sizeOf(context).width >= Breakpoints.tablet
+                    ? FilledButton.icon(
+                        onPressed: () => _showCreateUser(context),
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        label: const Text('Tambah user'),
+                      )
+                    : IconButton.filled(
+                        tooltip: 'Tambah user',
+                        onPressed: () => _showCreateUser(context),
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                      ),
+              ),
+            ),
+          ],
           bottom: const TabBar(
             labelColor: Colors.white,
             unselectedLabelColor: AppColors.textMuted,
@@ -66,6 +85,8 @@ class _UsersTab extends ConsumerWidget {
                   ),
                   SizedBox(height: 12),
                   Text('Belum ada user lain', textAlign: TextAlign.center),
+                  SizedBox(height: 16),
+                  Center(child: _CreateUserButton()),
                 ],
               )
             : ListView.builder(
@@ -83,6 +104,17 @@ class _UsersTab extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _CreateUserButton extends StatelessWidget {
+  const _CreateUserButton();
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: () => _showCreateUser(context),
+    icon: const Icon(Icons.person_add_alt_1_rounded),
+    label: const Text('Tambah user'),
+  );
 }
 
 class _UserCard extends ConsumerWidget {
@@ -173,9 +205,13 @@ class _UserCard extends ConsumerWidget {
   }
 }
 
+void _showCreateUser(BuildContext context) =>
+    showDialog(context: context, builder: (_) => const _EditUserDialog());
+
+/// Edit pengguna, atau tambah pengguna baru bila [user] null.
 class _EditUserDialog extends ConsumerStatefulWidget {
-  const _EditUserDialog({required this.user});
-  final UserEntity user;
+  const _EditUserDialog({this.user});
+  final UserEntity? user;
 
   @override
   ConsumerState<_EditUserDialog> createState() => _EditUserDialogState();
@@ -184,6 +220,8 @@ class _EditUserDialog extends ConsumerStatefulWidget {
 class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   late final TextEditingController _username;
   late final TextEditingController _email;
+  final _password = TextEditingController();
+  bool get _isCreate => widget.user == null;
   late String _role;
   late bool _isVerified;
   bool _saving = false;
@@ -191,38 +229,53 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   @override
   void initState() {
     super.initState();
-    _username = TextEditingController(text: widget.user.username);
-    _email = TextEditingController(text: widget.user.email);
-    _role = widget.user.role == 'admin' ? 'admin' : 'user';
-    _isVerified = widget.user.isVerified;
+    final user = widget.user;
+    _username = TextEditingController(text: user?.username);
+    _email = TextEditingController(text: user?.email);
+    _role = user?.role == 'admin' ? 'admin' : 'user';
+    // Akun buatan admin langsung terverifikasi (bisa diubah).
+    _isVerified = user?.isVerified ?? true;
   }
 
   @override
   void dispose() {
     _username.dispose();
     _email.dispose();
+    _password.dispose();
     super.dispose();
   }
+
+  void _snack(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _save() async {
     final username = _username.text.trim();
     final email = _email.text.trim();
     if (username.isEmpty || email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Username dan email wajib diisi')),
-      );
+      _snack('Username dan email wajib diisi');
+      return;
+    }
+    if (_isCreate && _password.text.length < 6) {
+      _snack('Password minimal 6 karakter');
       return;
     }
     setState(() => _saving = true);
-    final result = await ref
-        .read(adminRepositoryProvider)
-        .updateUser(
-          widget.user.id,
-          username: username,
-          email: email,
-          role: _role,
-          isVerified: _isVerified,
-        );
+    final repo = ref.read(adminRepositoryProvider);
+    final result = _isCreate
+        ? await repo.createUser(
+            username: username,
+            email: email,
+            password: _password.text,
+            role: _role,
+            isVerified: _isVerified,
+          )
+        : await repo.updateUser(
+            widget.user!.id,
+            username: username,
+            email: email,
+            role: _role,
+            isVerified: _isVerified,
+          );
     if (!mounted) return;
     result.fold(
       (e) {
@@ -236,8 +289,10 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
         ref.invalidate(unverifiedUsersProvider);
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pengguna diperbarui'),
+          SnackBar(
+            content: Text(
+              _isCreate ? 'Pengguna dibuat' : 'Pengguna diperbarui',
+            ),
             backgroundColor: AppColors.accent,
           ),
         );
@@ -249,7 +304,10 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: AppColors.surface,
-      title: const Text('Edit Pengguna', style: TextStyle(color: Colors.white)),
+      title: Text(
+        _isCreate ? 'Tambah Pengguna' : 'Edit Pengguna',
+        style: const TextStyle(color: Colors.white),
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -258,6 +316,17 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
             const SizedBox(height: 12),
             _DialogField(controller: _email, label: 'Email'),
             const SizedBox(height: 12),
+            if (_isCreate) ...[
+              TextField(
+                controller: _password,
+                obscureText: true,
+                style: const TextStyle(color: Colors.white),
+                decoration: _fieldDecoration(
+                  'Password',
+                ).copyWith(helperText: 'Minimal 6 karakter'),
+              ),
+              const SizedBox(height: 20),
+            ],
             DropdownButtonFormField<String>(
               initialValue: _role,
               dropdownColor: AppColors.surfaceHigh,
