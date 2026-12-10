@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../auth/domain/entities/user_entity.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/widgets/auth_fields.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
@@ -14,7 +15,7 @@ class AdminDashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
@@ -54,10 +55,13 @@ class AdminDashboardPage extends ConsumerWidget {
             tabs: [
               Tab(text: 'Pengguna'),
               Tab(text: 'Lagu Publik'),
+              Tab(text: 'Pengaturan'),
             ],
           ),
         ),
-        body: const TabBarView(children: [_UsersTab(), _SongsTab()]),
+        body: const TabBarView(
+          children: [_UsersTab(), _SongsTab(), _SettingsTab()],
+        ),
       ),
     );
   }
@@ -519,6 +523,75 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+// ── Site settings ─────────────────────────────────────────────────────────────
+
+class _SettingsTab extends ConsumerStatefulWidget {
+  const _SettingsTab();
+
+  @override
+  ConsumerState<_SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends ConsumerState<_SettingsTab> {
+  bool _saving = false;
+
+  Future<void> _setRegistration(bool open) async {
+    setState(() => _saving = true);
+    final result = await ref
+        .read(adminRepositoryProvider)
+        .setRegistrationOpen(open);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    result.fold(
+      (e) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+          backgroundColor: AppColors.danger,
+        ),
+      ),
+      (_) {
+        ref.invalidate(registrationOpenProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(open ? 'Pendaftaran dibuka' : 'Pendaftaran ditutup'),
+            backgroundColor: AppColors.accent,
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = ref.watch(registrationOpenProvider);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 8,
+            ),
+            secondary: const Icon(Icons.how_to_reg_outlined),
+            title: const Text(
+              'Buka pendaftaran (Sign Up)',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: const Text(
+              'Bila aktif, tombol "Sign up for free" muncul di halaman login '
+              'dan siapa pun bisa membuat akun. Bila nonaktif, hanya admin '
+              'yang bisa menambah user.',
+            ),
+            value: open.valueOrNull ?? false,
+            onChanged: open.isLoading || _saving ? null : _setRegistration,
+          ),
+        ),
+      ],
     );
   }
 }

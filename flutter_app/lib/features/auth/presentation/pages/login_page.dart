@@ -154,36 +154,43 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ),
                 ),
-                const SizedBox(height: 32),
-                Row(
-                  children: [
-                    Expanded(child: Divider(color: Colors.grey.shade800)),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'or',
-                        style: TextStyle(color: AppColors.textMuted),
+                // Tombol daftar hanya bila admin membuka pendaftaran.
+                if (ref.watch(registrationOpenProvider).valueOrNull ==
+                    true) ...[
+                  const SizedBox(height: 32),
+                  Row(
+                    children: [
+                      Expanded(child: Divider(color: Colors.grey.shade800)),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          'or',
+                          style: TextStyle(color: AppColors.textMuted),
+                        ),
+                      ),
+                      Expanded(child: Divider(color: Colors.grey.shade800)),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(color: Colors.grey.shade600),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const RegisterPage()),
+                    ),
+                    child: const Text(
+                      "Sign up for free",
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Expanded(child: Divider(color: Colors.grey.shade800)),
-                  ],
-                ),
-                const SizedBox(height: 32),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(color: Colors.grey.shade600),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: const StadiumBorder(),
                   ),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const RegisterPage()),
-                  ),
-                  child: const Text(
-                    "Sign up for free",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                ),
+                ],
                 const SizedBox(height: 40),
               ],
             ),

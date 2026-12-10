@@ -67,6 +67,17 @@ void main() {
     });
   });
 
+  test('getRegistrationOpen reads /settings', () async {
+    when(
+      dio.get('/settings'),
+    ).thenAnswer((_) async => _resp(200, {'registration_open': true}));
+    expect(await ds.getRegistrationOpen(), isTrue);
+    when(
+      dio.get('/settings'),
+    ).thenAnswer((_) async => _resp(200, {'registration_open': false}));
+    expect(await ds.getRegistrationOpen(), isFalse);
+  });
+
   group('login', () {
     test('returns access_token on 200', () async {
       when(

@@ -138,6 +138,16 @@ void main() {
     expect((await repository.getCaptcha()).isLeft(), true);
   });
 
+  test('getRegistrationOpen Right / Left', () async {
+    when(mockRemote.getRegistrationOpen()).thenAnswer((_) async => true);
+    expect(
+      (await repository.getRegistrationOpen()).getOrElse(() => false),
+      true,
+    );
+    when(mockRemote.getRegistrationOpen()).thenThrow(Exception('x'));
+    expect((await repository.getRegistrationOpen()).isLeft(), true);
+  });
+
   group('getCurrentUser', () {
     test('success returns Right(UserEntity)', () async {
       when(mockRemote.getCurrentUser()).thenAnswer((_) async => testUser);

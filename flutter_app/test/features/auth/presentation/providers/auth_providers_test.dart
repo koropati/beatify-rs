@@ -266,6 +266,22 @@ void main() {
     });
   });
 
+  test('registrationOpenProvider: value, or false on failure', () async {
+    when(
+      mockRepo.getRegistrationOpen(),
+    ).thenAnswer((_) async => const Right(true));
+    var container = makeContainer();
+    addTearDown(container.dispose);
+    expect(await container.read(registrationOpenProvider.future), isTrue);
+
+    when(
+      mockRepo.getRegistrationOpen(),
+    ).thenAnswer((_) async => Left(Exception('offline')));
+    container = makeContainer();
+    addTearDown(container.dispose);
+    expect(await container.read(registrationOpenProvider.future), isFalse);
+  });
+
   group('AuthNotifier — register', () {
     test('successful register triggers auto-login', () async {
       final container = makeContainer();

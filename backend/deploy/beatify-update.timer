@@ -3,7 +3,6 @@ Description=Cek rilis Beatify tiap 2 menit
 
 [Timer]
 OnBootSec=1min
-# 2 menit = 30 panggilan API GitHub/jam, di bawah batas 60/jam tanpa token.
 OnUnitActiveSec=2min
 
 [Install]

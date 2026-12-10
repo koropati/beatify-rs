@@ -123,6 +123,29 @@ void main() {
     });
   });
 
+  group('setRegistrationOpen', () {
+    test('puts setting and returns saved value', () async {
+      when(
+        dio.put(any, data: anyNamed('data')),
+      ).thenAnswer((_) async => _resp(200, {'registration_open': true}));
+      expect(await ds.setRegistrationOpen(true), isTrue);
+      expect(
+        verify(
+          dio.put('/admin/settings', data: captureAnyNamed('data')),
+        ).captured.single,
+        {'registration_open': true},
+      );
+    });
+
+    test('throws with detail on DioException', () async {
+      when(dio.put(any, data: anyNamed('data'))).thenThrow(_dioErr('nope'));
+      expect(
+        () => ds.setRegistrationOpen(false),
+        throwsA(predicate((e) => '$e'.contains('nope'))),
+      );
+    });
+  });
+
   group('verifyUser', () {
     test('returns user on 200', () async {
       when(dio.put(any)).thenAnswer((_) async => _resp(200, _user(2, 'b')));

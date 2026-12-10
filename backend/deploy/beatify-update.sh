@@ -9,7 +9,10 @@ WEB=beatify-web.tar.gz
 HEALTH=http://127.0.0.1:8100/
 
 # releases/latest tidak memuat pre-release, jadi tag -rc tidak ikut ter-deploy.
-tag=$(curl -fsSL https://api.github.com/repos/$REPO/releases/latest | jq -r .tag_name)
+# Tag dibaca dari redirect github.com, bukan api.github.com: API tanpa token dibatasi 60/jam per IP
+# (dipakai bersama updater lain + semua perangkat di belakang NAT) dan menjawab 403 bila habis.
+tag=$(curl -fsS -o /dev/null -w '%{redirect_url}' https://github.com/$REPO/releases/latest)
+tag=${tag##*/}
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag rilis tidak valid: $tag"; exit 1; }
 [[ $tag == "$(cat $APP/VERSION 2>/dev/null)" ]] && exit 0
 [[ $tag == "$(cat $APP/FAILED 2>/dev/null)" ]] && exit 0   # sudah pernah gagal, tunggu rilis berikutnya

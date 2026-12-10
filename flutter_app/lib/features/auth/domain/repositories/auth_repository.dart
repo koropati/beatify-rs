@@ -4,6 +4,7 @@ import '../entities/user_entity.dart';
 
 abstract class AuthRepository {
   Future<Either<Exception, CaptchaEntity>> getCaptcha();
+  Future<Either<Exception, bool>> getRegistrationOpen();
   Future<Either<Exception, String>> login(
     String username,
     String password, {

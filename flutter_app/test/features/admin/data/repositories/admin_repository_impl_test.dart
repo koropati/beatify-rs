@@ -61,6 +61,13 @@ void main() {
     expect((await repo.uploadUserPicture(1, [1], 'a.png')).isLeft(), true);
   });
 
+  test('setRegistrationOpen Right / Left', () async {
+    when(mockRemote.setRegistrationOpen(true)).thenAnswer((_) async => true);
+    expect((await repo.setRegistrationOpen(true)).isRight(), true);
+    when(mockRemote.setRegistrationOpen(false)).thenThrow(Exception('x'));
+    expect((await repo.setRegistrationOpen(false)).isLeft(), true);
+  });
+
   group('verifyUser', () {
     test('Right on success', () async {
       when(mockRemote.verifyUser(any)).thenAnswer((_) async => user);

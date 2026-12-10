@@ -25,6 +25,15 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Either<Exception, bool>> getRegistrationOpen() async {
+    try {
+      return Right(await remoteDataSource.getRegistrationOpen());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Exception, String>> login(
     String username,
     String password, {

@@ -9,6 +9,7 @@ abstract class AdminRemoteDataSource {
   Future<List<UserEntity>> getAllUsers();
   Future<List<UserEntity>> getUnverifiedUsers();
   Future<UserEntity> verifyUser(int userId);
+  Future<bool> setRegistrationOpen(bool open);
   Future<UserEntity> uploadUserPicture(
     int userId,
     List<int> bytes,
@@ -77,6 +78,19 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
       throw Exception("Failed to verify user");
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error verifying user");
+    }
+  }
+
+  @override
+  Future<bool> setRegistrationOpen(bool open) async {
+    try {
+      final response = await dio.put(
+        '/admin/settings',
+        data: {'registration_open': open},
+      );
+      return response.data['registration_open'] == true;
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error saving settings");
     }
   }
 

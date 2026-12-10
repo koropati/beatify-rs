@@ -160,12 +160,16 @@ pub async fn register(
     State(s): State<AppState>,
     JsonIn(req): JsonIn<Register>,
 ) -> ApiResult<Json<UserOut>> {
-    validate_email(&req.email)?;
-    ensure_free(&s, Some(&req.email), Some(&req.username), 0).await?;
     // User pertama otomatis admin + terverifikasi (installer membuat admin lebih dulu).
     let first: bool = sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM users)")
         .fetch_one(&s.db)
         .await?;
+    // Setelah ada user, pendaftaran mandiri hanya bila admin membukanya.
+    if !first && !crate::settings::registration_open(&s).await? {
+        return Err(err(StatusCode::FORBIDDEN, "Registration is closed"));
+    }
+    validate_email(&req.email)?;
+    ensure_free(&s, Some(&req.email), Some(&req.username), 0).await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO users (email, username, hashed_password, role, is_verified) VALUES ($1, $2, $3, $4, $5) RETURNING id",
     )

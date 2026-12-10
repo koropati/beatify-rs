@@ -155,6 +155,12 @@ final captchaProvider = FutureProvider.autoDispose<CaptchaEntity>((ref) async {
   return result.fold((e) => throw e, (c) => c);
 });
 
+/// Apakah pendaftaran akun dibuka admin. Gagal dimuat dianggap tertutup.
+final registrationOpenProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final result = await ref.read(authRepositoryProvider).getRegistrationOpen();
+  return result.getOrElse(() => false);
+});
+
 /// ID user yang sedang login (null bila belum login).
 final currentUserIdProvider = Provider<int?>(
   (ref) => ref.watch(authStateProvider).value?.id,

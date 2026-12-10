@@ -45,6 +45,12 @@ async fn setup_with(db: PgPool, demo_reset: bool) -> T {
         media_dir: dir.path().join("media"),
         reset_token_in_response: demo_reset,
     };
+    // Sebagian besar test mendaftarkan beberapa user: buka pendaftaran
+    // (default tertutup; perilaku tertutup diuji di registration_closed_by_default).
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('registration_open', 'true')")
+        .execute(&db)
+        .await
+        .unwrap();
     let state = AppState {
         db,
         cfg: Arc::new(cfg),
@@ -1889,4 +1895,54 @@ async fn admin_uploads_user_picture(db: PgPool) {
         .multipart("/api/admin/users/999/picture", Some(&a), &parts)
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn registration_closed_by_default(db: PgPool) {
+    let t = setup(db).await;
+    sqlx::query("DELETE FROM settings")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        t.get("/api/settings", None).await.json(),
+        json!({"registration_open": false})
+    );
+    // User pertama tetap bisa daftar (jadi admin) walau pendaftaran tertutup.
+    let a = t.admin().await;
+    let r = t.register("x@test.com", "x", "pass123").await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::FORBIDDEN, "Registration is closed")
+    );
+
+    let open = json!({"registration_open": true});
+    let r = t
+        .call("PUT", "/api/admin/settings", None, Some(open.clone()))
+        .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = t
+        .call("PUT", "/api/admin/settings", Some(&a), Some(open.clone()))
+        .await;
+    assert_eq!(r.json(), open);
+    assert_eq!(t.get("/api/settings", None).await.json(), open);
+    assert_eq!(
+        t.register("x@test.com", "x", "pass123").await.status,
+        StatusCode::OK
+    );
+    // User biasa tidak boleh mengubah pengaturan; admin bisa menutup lagi.
+    let x = t.user("x2@test.com", "x2", "pass123").await;
+    let r = t
+        .call("PUT", "/api/admin/settings", Some(&x), Some(open))
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let closed = json!({"registration_open": false});
+    let r = t
+        .call("PUT", "/api/admin/settings", Some(&a), Some(closed.clone()))
+        .await;
+    assert_eq!(r.json(), closed);
+    assert_eq!(
+        t.register("z@test.com", "z", "pass123").await.status,
+        StatusCode::FORBIDDEN
+    );
 }

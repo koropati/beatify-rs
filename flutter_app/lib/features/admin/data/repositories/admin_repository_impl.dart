@@ -37,6 +37,15 @@ class AdminRepositoryImpl implements AdminRepository {
   }
 
   @override
+  Future<Either<Exception, bool>> setRegistrationOpen(bool open) async {
+    try {
+      return Right(await remoteDataSource.setRegistrationOpen(open));
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Exception, UserEntity>> uploadUserPicture(
     int userId,
     List<int> bytes,

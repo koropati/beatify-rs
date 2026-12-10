@@ -4,6 +4,7 @@ pub mod auth;
 mod captcha;
 mod media;
 mod recommend;
+mod settings;
 mod songs;
 mod users;
 
@@ -202,6 +203,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/image/{filename}", get(image))
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/captcha", get(captcha::new))
+        .route("/api/settings", get(settings::get))
+        .route("/api/admin/settings", put(settings::update))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/forgot-password", post(auth::forgot_password))
         .route("/api/auth/reset-password", post(auth::reset_password))

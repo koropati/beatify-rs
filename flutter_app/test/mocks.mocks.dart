@@ -216,6 +216,14 @@ class MockAdminRemoteDataSource extends _i1.Mock
           as _i16.Future<_i2.UserEntity>);
 
   @override
+  _i16.Future<bool> setRegistrationOpen(bool? open) =>
+      (super.noSuchMethod(
+            Invocation.method(#setRegistrationOpen, [open]),
+            returnValue: _i16.Future<bool>.value(false),
+          )
+          as _i16.Future<bool>);
+
+  @override
   _i16.Future<_i2.UserEntity> uploadUserPicture(
     int? userId,
     List<int>? bytes,
@@ -420,6 +428,19 @@ class MockAdminRepositoryImpl extends _i1.Mock
           as _i16.Future<_i5.Either<Exception, _i2.UserEntity>>);
 
   @override
+  _i16.Future<_i5.Either<Exception, bool>> setRegistrationOpen(bool? open) =>
+      (super.noSuchMethod(
+            Invocation.method(#setRegistrationOpen, [open]),
+            returnValue: _i16.Future<_i5.Either<Exception, bool>>.value(
+              _FakeEither_3<Exception, bool>(
+                this,
+                Invocation.method(#setRegistrationOpen, [open]),
+              ),
+            ),
+          )
+          as _i16.Future<_i5.Either<Exception, bool>>);
+
+  @override
   _i16.Future<_i5.Either<Exception, _i2.UserEntity>> uploadUserPicture(
     int? userId,
     List<int>? bytes,
@@ -590,6 +611,14 @@ class MockAuthRemoteDataSource extends _i1.Mock
             ),
           )
           as _i16.Future<_i6.CaptchaEntity>);
+
+  @override
+  _i16.Future<bool> getRegistrationOpen() =>
+      (super.noSuchMethod(
+            Invocation.method(#getRegistrationOpen, []),
+            returnValue: _i16.Future<bool>.value(false),
+          )
+          as _i16.Future<bool>);
 
   @override
   _i16.Future<String> login(
@@ -1008,6 +1037,19 @@ class MockAuthRepositoryImpl extends _i1.Mock
                 ),
           )
           as _i16.Future<_i5.Either<Exception, _i6.CaptchaEntity>>);
+
+  @override
+  _i16.Future<_i5.Either<Exception, bool>> getRegistrationOpen() =>
+      (super.noSuchMethod(
+            Invocation.method(#getRegistrationOpen, []),
+            returnValue: _i16.Future<_i5.Either<Exception, bool>>.value(
+              _FakeEither_3<Exception, bool>(
+                this,
+                Invocation.method(#getRegistrationOpen, []),
+              ),
+            ),
+          )
+          as _i16.Future<_i5.Either<Exception, bool>>);
 
   @override
   _i16.Future<_i5.Either<Exception, String>> login(

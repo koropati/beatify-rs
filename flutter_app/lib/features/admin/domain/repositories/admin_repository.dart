@@ -6,6 +6,7 @@ abstract class AdminRepository {
   Future<Either<Exception, List<UserEntity>>> getAllUsers();
   Future<Either<Exception, List<UserEntity>>> getUnverifiedUsers();
   Future<Either<Exception, UserEntity>> verifyUser(int userId);
+  Future<Either<Exception, bool>> setRegistrationOpen(bool open);
   Future<Either<Exception, UserEntity>> uploadUserPicture(
     int userId,
     List<int> bytes,

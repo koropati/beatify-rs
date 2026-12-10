@@ -4,6 +4,7 @@ import '../../domain/entities/user_entity.dart';
 
 abstract class AuthRemoteDataSource {
   Future<CaptchaEntity> getCaptcha();
+  Future<bool> getRegistrationOpen();
   Future<String> login(
     String username,
     String password, {
@@ -28,6 +29,12 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<CaptchaEntity> getCaptcha() async {
     final response = await dio.get('/auth/captcha');
     return CaptchaEntity.fromJson(response.data);
+  }
+
+  @override
+  Future<bool> getRegistrationOpen() async {
+    final response = await dio.get('/settings');
+    return response.data['registration_open'] == true;
   }
 
   @override
