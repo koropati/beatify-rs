@@ -45,13 +45,15 @@ class AdminRepositoryImpl implements AdminRepository {
     bool? isVerified,
   }) async {
     try {
-      return Right(await remoteDataSource.updateUser(
-        userId,
-        username: username,
-        email: email,
-        role: role,
-        isVerified: isVerified,
-      ));
+      return Right(
+        await remoteDataSource.updateUser(
+          userId,
+          username: username,
+          email: email,
+          role: role,
+          isVerified: isVerified,
+        ),
+      );
     } catch (e) {
       return Left(Exception(e.toString()));
     }
@@ -74,12 +76,14 @@ class AdminRepositoryImpl implements AdminRepository {
     String? album,
   }) async {
     try {
-      return Right(await remoteDataSource.updateSong(
-        songId,
-        title: title,
-        artist: artist,
-        album: album,
-      ));
+      return Right(
+        await remoteDataSource.updateSong(
+          songId,
+          title: title,
+          artist: artist,
+          album: album,
+        ),
+      );
     } catch (e) {
       return Left(Exception(e.toString()));
     }

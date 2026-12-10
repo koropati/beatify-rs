@@ -102,7 +102,8 @@ class MusicRepositoryImpl implements MusicRepository {
   }
 
   @override
-  Future<Either<Exception, List<LocalSongOverrideEntity>>> getLocalSongOverrides() async {
+  Future<Either<Exception, List<LocalSongOverrideEntity>>>
+  getLocalSongOverrides() async {
     try {
       final overrides = await overrideDataSource.getAll();
       return Right(overrides);

@@ -74,12 +74,15 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     bool? isVerified,
   }) async {
     try {
-      final response = await dio.put('/admin/users/$userId', data: {
-        'username': ?username,
-        if (email != null && email.isNotEmpty) 'email': email,
-        'role': ?role,
-        'is_verified': ?isVerified,
-      });
+      final response = await dio.put(
+        '/admin/users/$userId',
+        data: {
+          'username': ?username,
+          if (email != null && email.isNotEmpty) 'email': email,
+          'role': ?role,
+          'is_verified': ?isVerified,
+        },
+      );
       if (response.statusCode == 200) return UserEntity.fromJson(response.data);
       throw Exception("Failed to update user");
     } on DioException catch (e) {
@@ -110,11 +113,10 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     String? album,
   }) async {
     try {
-      final response = await dio.put('/admin/songs/$songId', data: {
-        'title': ?title,
-        'artist': ?artist,
-        'album': ?album,
-      });
+      final response = await dio.put(
+        '/admin/songs/$songId',
+        data: {'title': ?title, 'artist': ?artist, 'album': ?album},
+      );
       if (response.statusCode == 200) return SongModel.fromJson(response.data);
       throw Exception("Failed to update song");
     } on DioException catch (e) {

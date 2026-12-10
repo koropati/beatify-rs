@@ -30,7 +30,9 @@ class ReadingBookRepositoryImpl implements ReadingBookRepository {
   }
 
   @override
-  Future<Either<Exception, BookEntity>> addToGallery(BookFileEntity file) async {
+  Future<Either<Exception, BookEntity>> addToGallery(
+    BookFileEntity file,
+  ) async {
     try {
       final book = await _librarySource.add(
         filePath: file.path,
@@ -53,7 +55,10 @@ class ReadingBookRepositoryImpl implements ReadingBookRepository {
   }
 
   @override
-  Future<Either<Exception, Unit>> toggleFavorite(int id, bool isFavorite) async {
+  Future<Either<Exception, Unit>> toggleFavorite(
+    int id,
+    bool isFavorite,
+  ) async {
     try {
       await _librarySource.setFavorite(id, isFavorite);
       return const Right(unit);

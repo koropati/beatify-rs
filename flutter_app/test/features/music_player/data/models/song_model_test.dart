@@ -22,8 +22,14 @@ void main() {
       expect(model.album, 'A Night at the Opera');
       expect(model.duration, 354);
       // fixUrl rewrites localhost origin to the production origin.
-      expect(model.uri, 'https://beatify-api.satriakode.web.id/api/songs/stream/1');
-      expect(model.coverImageUrl, 'https://beatify-api.satriakode.web.id/api/image/cover.jpg');
+      expect(
+        model.uri,
+        'https://beatify-api.satriakode.web.id/api/songs/stream/1',
+      );
+      expect(
+        model.coverImageUrl,
+        'https://beatify-api.satriakode.web.id/api/image/cover.jpg',
+      );
       expect(model.isLocal, false);
     });
 
@@ -85,7 +91,10 @@ void main() {
       final model = SongModel.fromJson(json);
 
       // localhost origin is normalized to production by fixUrl.
-      expect(model.uri, 'https://beatify-api.satriakode.web.id/api/songs/stream/99');
+      expect(
+        model.uri,
+        'https://beatify-api.satriakode.web.id/api/songs/stream/99',
+      );
     });
   });
 }

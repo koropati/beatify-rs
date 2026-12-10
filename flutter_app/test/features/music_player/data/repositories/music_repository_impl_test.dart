@@ -68,7 +68,10 @@ void main() {
       final result = await repository.getOnlineSongs();
 
       expect(result.isRight(), true);
-      result.fold((_) => fail('expected Right'), (songs) => expect(songs, isEmpty));
+      result.fold(
+        (_) => fail('expected Right'),
+        (songs) => expect(songs, isEmpty),
+      );
     });
 
     test('data source throws → returns Left(Exception)', () async {
@@ -98,15 +101,17 @@ void main() {
 
     test('applies override fields over raw song', () async {
       when(mockLocal.getLocalSongs()).thenAnswer((_) async => localSongs);
-      when(mockOverride.getAll()).thenAnswer((_) async => [
-            const LocalSongOverrideModel(
-              songId: '10',
-              title: 'Edited Title',
-              artist: 'Edited Artist',
-              album: 'Edited Album',
-              coverImagePath: '/data/song_covers/1.jpg',
-            ),
-          ]);
+      when(mockOverride.getAll()).thenAnswer(
+        (_) async => [
+          const LocalSongOverrideModel(
+            songId: '10',
+            title: 'Edited Title',
+            artist: 'Edited Artist',
+            album: 'Edited Album',
+            coverImagePath: '/data/song_covers/1.jpg',
+          ),
+        ],
+      );
 
       final result = await repository.getLocalSongs();
 
@@ -120,9 +125,11 @@ void main() {
 
     test('override with null fields falls back to raw values', () async {
       when(mockLocal.getLocalSongs()).thenAnswer((_) async => localSongs);
-      when(mockOverride.getAll()).thenAnswer((_) async => [
-            const LocalSongOverrideModel(songId: '10', backendSongId: 5),
-          ]);
+      when(mockOverride.getAll()).thenAnswer(
+        (_) async => [
+          const LocalSongOverrideModel(songId: '10', backendSongId: 5),
+        ],
+      );
 
       final result = await repository.getLocalSongs();
 
@@ -148,18 +155,24 @@ void main() {
       final result = await repository.getLocalSongs();
 
       expect(result.isRight(), true);
-      result.fold((_) => fail('expected Right'), (songs) => expect(songs, isEmpty));
+      result.fold(
+        (_) => fail('expected Right'),
+        (songs) => expect(songs, isEmpty),
+      );
     });
   });
 
   group('updateLocalSongMetadata', () {
     test('success returns Right(null) and calls upsert', () async {
-      when(mockOverride.upsert('10',
-              title: anyNamed('title'),
-              artist: anyNamed('artist'),
-              album: anyNamed('album'),
-              coverImagePath: anyNamed('coverImagePath')))
-          .thenAnswer((_) async {});
+      when(
+        mockOverride.upsert(
+          '10',
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+          coverImagePath: anyNamed('coverImagePath'),
+        ),
+      ).thenAnswer((_) async {});
 
       final result = await repository.updateLocalSongMetadata(
         '10',
@@ -168,21 +181,27 @@ void main() {
       );
 
       expect(result.isRight(), true);
-      verify(mockOverride.upsert('10',
-              title: 'New',
-              artist: 'New Artist',
-              album: null,
-              coverImagePath: null))
-          .called(1);
+      verify(
+        mockOverride.upsert(
+          '10',
+          title: 'New',
+          artist: 'New Artist',
+          album: null,
+          coverImagePath: null,
+        ),
+      ).called(1);
     });
 
     test('data source throws → returns Left(Exception)', () async {
-      when(mockOverride.upsert(any,
-              title: anyNamed('title'),
-              artist: anyNamed('artist'),
-              album: anyNamed('album'),
-              coverImagePath: anyNamed('coverImagePath')))
-          .thenThrow(Exception('db error'));
+      when(
+        mockOverride.upsert(
+          any,
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+          coverImagePath: anyNamed('coverImagePath'),
+        ),
+      ).thenThrow(Exception('db error'));
 
       final result = await repository.updateLocalSongMetadata('10', title: 'X');
 
@@ -212,13 +231,15 @@ void main() {
     );
 
     test('success records backend id and returns Right(song)', () async {
-      when(mockRemote.uploadSong(
-        title: anyNamed('title'),
-        artist: anyNamed('artist'),
-        album: anyNamed('album'),
-        filePath: anyNamed('filePath'),
-        coverImagePath: anyNamed('coverImagePath'),
-      )).thenAnswer((_) async => uploaded);
+      when(
+        mockRemote.uploadSong(
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+          filePath: anyNamed('filePath'),
+          coverImagePath: anyNamed('coverImagePath'),
+        ),
+      ).thenAnswer((_) async => uploaded);
       when(mockOverride.setBackendSongId('10', 42)).thenAnswer((_) async {});
 
       final result = await repository.uploadLocalSongToPublic(localSong);
@@ -227,35 +248,43 @@ void main() {
       result.fold((_) => fail('expected Right'), (s) => expect(s.id, '42'));
       verify(mockOverride.setBackendSongId('10', 42)).called(1);
       // Falls back to the song's own cover path when none is provided.
-      verify(mockRemote.uploadSong(
-        title: 'Local Song',
-        artist: 'Me',
-        album: 'Album',
-        filePath: '/storage/music/local.mp3',
-        coverImagePath: '/data/song_covers/1.jpg',
-      )).called(1);
+      verify(
+        mockRemote.uploadSong(
+          title: 'Local Song',
+          artist: 'Me',
+          album: 'Album',
+          filePath: '/storage/music/local.mp3',
+          coverImagePath: '/data/song_covers/1.jpg',
+        ),
+      ).called(1);
     });
 
     test('explicit coverImagePath overrides the song cover', () async {
-      when(mockRemote.uploadSong(
-        title: anyNamed('title'),
-        artist: anyNamed('artist'),
-        album: anyNamed('album'),
-        filePath: anyNamed('filePath'),
-        coverImagePath: anyNamed('coverImagePath'),
-      )).thenAnswer((_) async => uploaded);
+      when(
+        mockRemote.uploadSong(
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+          filePath: anyNamed('filePath'),
+          coverImagePath: anyNamed('coverImagePath'),
+        ),
+      ).thenAnswer((_) async => uploaded);
       when(mockOverride.setBackendSongId(any, any)).thenAnswer((_) async {});
 
-      await repository.uploadLocalSongToPublic(localSong,
-          coverImagePath: '/tmp/new.jpg');
-
-      verify(mockRemote.uploadSong(
-        title: anyNamed('title'),
-        artist: anyNamed('artist'),
-        album: anyNamed('album'),
-        filePath: anyNamed('filePath'),
+      await repository.uploadLocalSongToPublic(
+        localSong,
         coverImagePath: '/tmp/new.jpg',
-      )).called(1);
+      );
+
+      verify(
+        mockRemote.uploadSong(
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+          filePath: anyNamed('filePath'),
+          coverImagePath: '/tmp/new.jpg',
+        ),
+      ).called(1);
     });
 
     test('non-numeric backend id skips setBackendSongId', () async {
@@ -267,13 +296,15 @@ void main() {
         uri: 'http://x/1',
         isLocal: false,
       );
-      when(mockRemote.uploadSong(
-        title: anyNamed('title'),
-        artist: anyNamed('artist'),
-        album: anyNamed('album'),
-        filePath: anyNamed('filePath'),
-        coverImagePath: anyNamed('coverImagePath'),
-      )).thenAnswer((_) async => weird);
+      when(
+        mockRemote.uploadSong(
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+          filePath: anyNamed('filePath'),
+          coverImagePath: anyNamed('coverImagePath'),
+        ),
+      ).thenAnswer((_) async => weird);
 
       final result = await repository.uploadLocalSongToPublic(localSong);
 
@@ -282,13 +313,15 @@ void main() {
     });
 
     test('remote throws → returns Left(Exception)', () async {
-      when(mockRemote.uploadSong(
-        title: anyNamed('title'),
-        artist: anyNamed('artist'),
-        album: anyNamed('album'),
-        filePath: anyNamed('filePath'),
-        coverImagePath: anyNamed('coverImagePath'),
-      )).thenThrow(Exception('upload failed'));
+      when(
+        mockRemote.uploadSong(
+          title: anyNamed('title'),
+          artist: anyNamed('artist'),
+          album: anyNamed('album'),
+          filePath: anyNamed('filePath'),
+          coverImagePath: anyNamed('coverImagePath'),
+        ),
+      ).thenThrow(Exception('upload failed'));
 
       final result = await repository.uploadLocalSongToPublic(localSong);
 
@@ -298,9 +331,9 @@ void main() {
 
   group('getLocalSongOverrides', () {
     test('success returns Right(list)', () async {
-      when(mockOverride.getAll()).thenAnswer((_) async => [
-            const LocalSongOverrideModel(songId: '10', title: 'T'),
-          ]);
+      when(mockOverride.getAll()).thenAnswer(
+        (_) async => [const LocalSongOverrideModel(songId: '10', title: 'T')],
+      );
 
       final result = await repository.getLocalSongOverrides();
 

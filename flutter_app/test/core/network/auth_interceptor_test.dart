@@ -21,7 +21,7 @@ class _FakeAdapter implements HttpClientAdapter {
       '{}',
       statusCode,
       headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType]
+        Headers.contentTypeHeader: [Headers.jsonContentType],
       },
     );
   }
@@ -50,7 +50,10 @@ void main() {
     test('adds Authorization header when token exists', () async {
       when(storage.getToken()).thenAnswer((_) async => 'tok123');
       RequestOptions? captured;
-      final dio = _dioWith(interceptor, _FakeAdapter(200, onFetch: (o) => captured = o));
+      final dio = _dioWith(
+        interceptor,
+        _FakeAdapter(200, onFetch: (o) => captured = o),
+      );
 
       await dio.get('/x');
 
@@ -59,7 +62,10 @@ void main() {
 
     test('does not add header when token is null', () async {
       RequestOptions? captured;
-      final dio = _dioWith(interceptor, _FakeAdapter(200, onFetch: (o) => captured = o));
+      final dio = _dioWith(
+        interceptor,
+        _FakeAdapter(200, onFetch: (o) => captured = o),
+      );
 
       await dio.get('/x');
 
