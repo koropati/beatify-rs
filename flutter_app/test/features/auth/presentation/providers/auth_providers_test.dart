@@ -77,6 +77,7 @@ void main() {
 
       final state = container.read(authStateProvider);
       expect(state.value?.username, 'testuser');
+      expect(container.read(currentUserIdProvider), testUser.id);
     });
 
     test(

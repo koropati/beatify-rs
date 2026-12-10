@@ -19,7 +19,7 @@ class AdminDashboardPage extends ConsumerWidget {
           backgroundColor: AppColors.background,
           elevation: 0,
           title: const Text(
-            'Admin Dashboard',
+            'Users',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
@@ -55,11 +55,24 @@ class _UsersTab extends ConsumerWidget {
       data: (users) => RefreshIndicator(
         color: AppColors.accent,
         onRefresh: () async => ref.invalidate(allUsersProvider),
-        child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-          itemCount: users.length,
-          itemBuilder: (context, index) => _UserCard(user: users[index]),
-        ),
+        child: users.isEmpty
+            ? ListView(
+                children: const [
+                  SizedBox(height: 120),
+                  Icon(
+                    Icons.group_outlined,
+                    size: 48,
+                    color: AppColors.textMuted,
+                  ),
+                  SizedBox(height: 12),
+                  Text('Belum ada user lain', textAlign: TextAlign.center),
+                ],
+              )
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+                itemCount: users.length,
+                itemBuilder: (context, index) => _UserCard(user: users[index]),
+              ),
       ),
       loading: () => const Center(
         child: CircularProgressIndicator(color: AppColors.accent),

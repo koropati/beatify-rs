@@ -122,6 +122,11 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
   }
 }
 
+/// ID user yang sedang login (null bila belum login).
+final currentUserIdProvider = Provider<int?>(
+  (ref) => ref.watch(authStateProvider).value?.id,
+);
+
 final authStateProvider =
     StateNotifierProvider<AuthNotifier, AsyncValue<UserEntity?>>((ref) {
       return AuthNotifier(ref, ref.read(authRepositoryProvider));

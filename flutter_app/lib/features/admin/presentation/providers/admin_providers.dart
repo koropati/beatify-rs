@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../auth/domain/entities/user_entity.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
 import '../../data/datasources/admin_remote_data_source.dart';
@@ -15,20 +16,28 @@ final adminRepositoryProvider = Provider<AdminRepositoryImpl>((ref) {
   );
 });
 
-final allUsersProvider =
-    FutureProvider.autoDispose<List<UserEntity>>((ref) async {
+final allUsersProvider = FutureProvider.autoDispose<List<UserEntity>>((
+  ref,
+) async {
+  // Akun sendiri dikelola lewat Profil, jadi tidak ikut ditampilkan.
+  final me = ref.watch(currentUserIdProvider);
   final result = await ref.read(adminRepositoryProvider).getAllUsers();
-  return result.fold((failure) => throw failure, (users) => users);
+  return result.fold(
+    (failure) => throw failure,
+    (users) => users.where((u) => u.id != me).toList(),
+  );
 });
 
-final unverifiedUsersProvider =
-    FutureProvider.autoDispose<List<UserEntity>>((ref) async {
+final unverifiedUsersProvider = FutureProvider.autoDispose<List<UserEntity>>((
+  ref,
+) async {
   final result = await ref.read(adminRepositoryProvider).getUnverifiedUsers();
   return result.fold((failure) => throw failure, (users) => users);
 });
 
-final allSongsAdminProvider =
-    FutureProvider.autoDispose<List<SongEntity>>((ref) async {
+final allSongsAdminProvider = FutureProvider.autoDispose<List<SongEntity>>((
+  ref,
+) async {
   final result = await ref.read(adminRepositoryProvider).getAllSongs();
   return result.fold((failure) => throw failure, (songs) => songs);
 });

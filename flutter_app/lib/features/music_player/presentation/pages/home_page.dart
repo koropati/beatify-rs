@@ -49,7 +49,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
     });
 
-    // Bottom nav maksimal 5 item: di HP, Admin dibuka dari tombol di header Home.
+    // Bottom nav maksimal 5 item: di HP, Users dibuka dari tombol di header Home.
     final List<_Dest> dests = [
       if (!isOffline)
         (
@@ -85,9 +85,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         ),
       if (showAdmin && wide)
         (
-          icon: Icons.admin_panel_settings_outlined,
-          selected: Icons.admin_panel_settings_rounded,
-          label: 'Admin',
+          icon: Icons.group_outlined,
+          selected: Icons.group_rounded,
+          label: 'Users',
           page: const AdminDashboardPage(),
         ),
       if (!isOffline)
@@ -235,8 +235,8 @@ class _HomeContent extends ConsumerWidget {
                     ),
                     if (showAdmin)
                       IconButton(
-                        tooltip: 'Admin dashboard',
-                        icon: const Icon(Icons.admin_panel_settings_outlined),
+                        tooltip: 'Users',
+                        icon: const Icon(Icons.group_outlined),
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const AdminDashboardPage(),

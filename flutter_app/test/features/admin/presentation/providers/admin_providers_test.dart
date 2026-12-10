@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:flutter_app/features/admin/presentation/providers/admin_providers.dart';
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart';
+import 'package:flutter_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart';
 import '../../../../mocks.mocks.dart';
 
@@ -23,6 +24,7 @@ void main() {
 
   ProviderContainer makeContainer() => ProviderContainer(overrides: [
         adminRepositoryProvider.overrideWithValue(mockRepo),
+        currentUserIdProvider.overrideWithValue(99),
       ]);
 
   group('allUsersProvider', () {
@@ -32,6 +34,17 @@ void main() {
       addTearDown(container.dispose);
       final result = await container.read(allUsersProvider.future);
       expect(result.single.username, 'u');
+    });
+
+    test('excludes the signed-in user', () async {
+      final me = UserEntity(
+        id: 99, username: 'me', email: 'me@test.com', role: 'admin', isVerified: true,
+      );
+      when(mockRepo.getAllUsers()).thenAnswer((_) async => Right([me, user]));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      final result = await container.read(allUsersProvider.future);
+      expect(result.map((u) => u.id), [1]);
     });
 
     test('throws on failure', () async {
