@@ -132,7 +132,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       children: [
                         const ClipOval(
                           child: Image(
-                            image: AssetImage('assets/images/logo.png'),
+                            image: AssetImage('assets/images/logo_round.png'),
                             width: 40,
                             height: 40,
                           ),

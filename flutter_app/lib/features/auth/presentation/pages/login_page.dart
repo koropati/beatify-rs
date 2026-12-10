@@ -41,7 +41,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 Center(
                   child: ClipOval(
                     child: Image.asset(
-                      'assets/images/logo.png',
+                      'assets/images/logo_round.png',
                       height: 80,
                       width: 80,
                       fit: BoxFit.cover,

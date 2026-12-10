@@ -41,7 +41,7 @@ class AuthShell extends StatelessWidget {
                 children: [
                   const ClipOval(
                     child: Image(
-                      image: AssetImage('assets/images/logo.png'),
+                      image: AssetImage('assets/images/logo_round.png'),
                       width: 72,
                       height: 72,
                     ),

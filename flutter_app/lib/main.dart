@@ -56,7 +56,7 @@ class _SplashScreen extends StatelessWidget {
           children: [
             ClipOval(
               child: Image(
-                image: AssetImage('assets/images/logo.png'),
+                image: AssetImage('assets/images/logo_round.png'),
                 width: 100,
                 height: 100,
                 fit: BoxFit.cover,

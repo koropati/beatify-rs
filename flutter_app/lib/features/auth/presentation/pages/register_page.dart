@@ -49,7 +49,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 Center(
                   child: ClipOval(
                     child: Image.asset(
-                      'assets/images/logo.png',
+                      'assets/images/logo_round.png',
                       height: 60,
                       width: 60,
                       fit: BoxFit.cover,
