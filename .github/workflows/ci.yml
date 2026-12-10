@@ -78,7 +78,8 @@ jobs:
       - run: cargo build --release --locked
       - name: Build Flutter web
         working-directory: flutter_app
-        run: flutter pub get && flutter build web --release
+        # BUILD_ID: penanda cache per build (lihat web/flutter_bootstrap.js).
+        run: flutter pub get && flutter build web --release --web-define=BUILD_ID=${GITHUB_SHA::8}
       - name: Lampirkan binary + web ke rilis
         env:
           GH_TOKEN: ${{ github.token }}
