@@ -72,31 +72,24 @@ class _SettingsTabState extends ConsumerState<_SettingsTab> {
   @override
   Widget build(BuildContext context) {
     final open = ref.watch(registrationOpenProvider);
-    // Lebar dibatasi supaya baris teks & isian tetap nyaman dibaca di layar lebar.
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            SettingsSection(
-              icon: Icons.how_to_reg_outlined,
-              title: 'Pendaftaran akun',
-              subtitle:
-                  'Bila aktif, tombol "Sign up for free" muncul di halaman '
-                  'login dan siapa pun bisa membuat akun. Bila nonaktif, hanya '
-                  'admin yang bisa menambah user.',
-              trailing: Switch(
-                value: open.valueOrNull ?? false,
-                onChanged: open.isLoading || _saving ? null : _setRegistration,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const AiSettingsSections(),
-          ],
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: [
+        SettingsSection(
+          icon: Icons.how_to_reg_outlined,
+          title: 'Pendaftaran akun',
+          subtitle:
+              'Bila aktif, tombol "Sign up for free" muncul di halaman '
+              'login dan siapa pun bisa membuat akun. Bila nonaktif, hanya '
+              'admin yang bisa menambah user.',
+          trailing: Switch(
+            value: open.valueOrNull ?? false,
+            onChanged: open.isLoading || _saving ? null : _setRegistration,
+          ),
         ),
-      ),
+        const SizedBox(height: 16),
+        const AiSettingsSections(),
+      ],
     );
   }
 }

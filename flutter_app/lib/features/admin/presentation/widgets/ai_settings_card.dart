@@ -273,7 +273,12 @@ class _ProviderGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final cols = box.maxWidth >= 640 ? 2 : 1;
+        // Lebar penuh: 4 kolom di layar lebar, 2 di tablet, 1 di HP.
+        final cols = box.maxWidth >= 1100
+            ? 4
+            : box.maxWidth >= 560
+            ? 2
+            : 1;
         final w = (box.maxWidth - 12 * (cols - 1)) / cols;
         return Wrap(
           spacing: 12,
