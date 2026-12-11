@@ -358,10 +358,43 @@ class AudioPlayerController {
       (_) {},
       onError: (Object e, StackTrace st) {
         debugPrint("Playback error: $e");
-        _ref.read(playbackErrorProvider.notifier).state =
-            "Tidak bisa memutar lagu. Periksa koneksi internet.";
+        _recover();
       },
     );
+  }
+
+  /// Nomor pemuatan antrean terakhir; pemuatan lama yang tersalip diabaikan.
+  int _loadGen = 0;
+  bool _recovered = false;
+
+  /// Stream putus di tengah lagu: muat ulang antrean di posisi terakhir sekali.
+  /// Gagal lagi → hentikan player supaya tidak tersangkut di sumber rusak.
+  Future<void> _recover() async {
+    final queue = _ref.read(queueProvider);
+    final index = _player.currentIndex;
+    if (_recovered || queue.isEmpty || index == null || index >= queue.length) {
+      _failPlayback();
+      return;
+    }
+    _recovered = true;
+    final gen = ++_loadGen;
+    try {
+      await _player.setAudioSources(
+        await Future.wait(queue.map(_buildSource)),
+        initialIndex: index,
+        initialPosition: _player.position,
+      );
+      if (gen != _loadGen) return;
+      await _player.play();
+    } catch (e) {
+      if (gen == _loadGen) _failPlayback();
+    }
+  }
+
+  void _failPlayback() {
+    _player.stop();
+    _ref.read(playbackErrorProvider.notifier).state =
+        "Tidak bisa memutar lagu. Periksa koneksi internet.";
   }
 
   /// Indeks antrean yang sudah dihitung sebagai "diputar" pada putaran ini.
@@ -417,23 +450,27 @@ class AudioPlayerController {
 
   Future<void> playQueue(List<SongEntity> songs, int startIndex) async {
     if (songs.isEmpty) return;
+    final gen = ++_loadGen;
+    _recovered = false;
     try {
       _ref.read(playbackErrorProvider.notifier).state = null;
+      // Bersihkan sumber lama (bisa sedang error/macet) sebelum memuat yang baru.
+      await _player.stop();
+      final sources = await Future.wait(songs.map(_buildSource));
+      if (gen != _loadGen) return;
+      await _player.setAudioSources(sources, initialIndex: startIndex);
+      if (gen != _loadGen) return;
+      // Antrean baru baru dipakai UI setelah sumbernya benar-benar termuat,
+      // supaya lagu yang tampil selalu sama dengan yang terdengar.
       _ref.read(queueProvider.notifier).state = songs;
       _ref.read(queueIndexProvider.notifier).state = startIndex;
-
-      await _player.setAudioSources(
-        await Future.wait(songs.map(_buildSource)),
-        initialIndex: startIndex,
-      );
-      // Only reflect the song as "now playing" once the source actually loaded.
       _ref.read(currentSongProvider.notifier).state = songs[startIndex];
       await _player.setVolume(1.0);
       await _player.play();
     } catch (e) {
+      if (gen != _loadGen) return; // tersalip pemuatan yang lebih baru
       debugPrint("Error playing queue: $e");
-      _ref.read(playbackErrorProvider.notifier).state =
-          "Tidak bisa memutar lagu. Periksa koneksi internet.";
+      _failPlayback();
     }
   }
 
