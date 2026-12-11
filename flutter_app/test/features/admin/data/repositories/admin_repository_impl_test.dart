@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:flutter_app/features/admin/data/repositories/admin_repository_impl.dart';
+import 'package:flutter_app/features/admin/domain/entities/admin_song_page.dart';
 import 'package:flutter_app/features/admin/domain/entities/ai_config_entity.dart';
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart';
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart';
@@ -164,14 +165,23 @@ void main() {
     });
   });
 
-  group('getAllSongs', () {
+  group('getSongs', () {
     test('Right on success', () async {
-      when(mockRemote.getAllSongs()).thenAnswer((_) async => [song]);
-      expect((await repo.getAllSongs()).isRight(), true);
+      when(
+        mockRemote.getSongs(skip: 20, limit: 20, query: 'q'),
+      ).thenAnswer((_) async => AdminSongPage(songs: [song], total: 21));
+      final r = await repo.getSongs(skip: 20, limit: 20, query: 'q');
+      expect(r.getOrElse(() => throw 'x').total, 21);
     });
     test('Left on error', () async {
-      when(mockRemote.getAllSongs()).thenThrow(Exception('x'));
-      expect((await repo.getAllSongs()).isLeft(), true);
+      when(
+        mockRemote.getSongs(
+          skip: anyNamed('skip'),
+          limit: anyNamed('limit'),
+          query: anyNamed('query'),
+        ),
+      ).thenThrow(Exception('x'));
+      expect((await repo.getSongs()).isLeft(), true);
     });
   });
 

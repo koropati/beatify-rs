@@ -194,6 +194,7 @@ void main() {
         artistsPageProvider,
         artistSongsProvider,
         artistNamesProvider,
+        albumNamesProvider,
         genresProvider,
       ]);
     });

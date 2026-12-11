@@ -742,15 +742,29 @@ pub async fn unlike(
 
 // ---------- Admin ----------
 
+/// Kelola lagu (admin): terbaru dulu, ber-halaman (`skip`, `limit`, `q`);
+/// jumlah total hasil di header `X-Total-Count`.
 pub async fn admin_list(
     State(s): State<AppState>,
     CurrentUser(admin): CurrentUser,
-) -> ApiResult<Json<Vec<SongOut>>> {
+    Query(p): Query<Page>,
+) -> ApiResult<([(&'static str, String); 1], Json<Vec<SongOut>>)> {
     admin.require_admin()?;
-    let songs = sqlx::query_as("SELECT * FROM songs ORDER BY id")
-        .fetch_all(&s.db)
+    let songs = sqlx::query_as(concat!(
+        "SELECT * FROM songs WHERE ",
+        match_q!(),
+        " ORDER BY id DESC LIMIT $2 OFFSET $3"
+    ))
+    .bind(p.q())
+    .bind(p.limit())
+    .bind(p.skip())
+    .fetch_all(&s.db)
+    .await?;
+    let total: i64 = sqlx::query_scalar(concat!("SELECT COUNT(*) FROM songs WHERE ", match_q!()))
+        .bind(p.q())
+        .fetch_one(&s.db)
         .await?;
-    Ok(s.songs_out(songs))
+    Ok(([("x-total-count", total.to_string())], s.songs_out(songs)))
 }
 
 #[derive(Deserialize)]

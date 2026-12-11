@@ -6,6 +6,7 @@ import 'package:mockito/mockito.dart';
 import 'package:flutter_app/features/music_player/data/datasources/music_remote_data_source.dart';
 import 'package:flutter_app/features/music_player/data/models/artist_model.dart';
 import 'package:flutter_app/features/music_player/data/repositories/music_repository_impl.dart';
+import 'package:flutter_app/features/music_player/domain/entities/album_entity.dart';
 import 'package:flutter_app/features/music_player/domain/entities/artist_entity.dart';
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart';
 import 'package:flutter_app/features/music_player/presentation/providers/music_providers.dart';
@@ -212,6 +213,34 @@ void main() {
       ).thenAnswer((_) async => Left(Exception('x')));
       c.listen(artistNamesProvider, (_, _) {});
       await expectLater(c.read(artistNamesProvider.future), throwsException);
+    });
+
+    test('albumNamesProvider sorts names; throws on failure', () async {
+      when(repo.getAlbumsPage(skip: 0, limit: 200)).thenAnswer(
+        (_) async => const Right([
+          AlbumEntity(
+            name: 'monokrom',
+            artist: 'Tulus',
+            coverImageUrl: null,
+            songCount: 1,
+            totalSeconds: 1,
+          ),
+          AlbumEntity(
+            name: 'Gajah',
+            artist: 'Tulus',
+            coverImageUrl: null,
+            songCount: 1,
+            totalSeconds: 1,
+          ),
+        ]),
+      );
+      c.listen(albumNamesProvider, (_, _) {});
+      expect(await c.read(albumNamesProvider.future), ['Gajah', 'monokrom']);
+      when(
+        repo.getAlbumsPage(skip: 0, limit: 200),
+      ).thenAnswer((_) async => Left(Exception('x')));
+      c.invalidate(albumNamesProvider);
+      await expectLater(c.read(albumNamesProvider.future), throwsException);
     });
 
     test('genresProvider returns genres', () async {

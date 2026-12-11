@@ -263,25 +263,51 @@ void main() {
     });
   });
 
-  group('getAllSongs', () {
-    test('returns songs on 200', () async {
+  group('getSongs', () {
+    test('sends paging/query and reads total header', () async {
       when(
-        dio.get(any),
-      ).thenAnswer((_) async => _resp(200, [_song(1), _song(2)]));
-      final songs = await ds.getAllSongs();
-      expect(songs.length, 2);
-      expect(songs.first.id, '1');
+        dio.get(
+          '/admin/songs',
+          queryParameters: {'skip': 20, 'limit': 20, 'q': 'pop'},
+        ),
+      ).thenAnswer(
+        (_) async => Response(
+          requestOptions: RequestOptions(path: '/'),
+          statusCode: 200,
+          data: [_song(1), _song(2)],
+          headers: Headers.fromMap({
+            'x-total-count': ['42'],
+          }),
+        ),
+      );
+      final page = await ds.getSongs(skip: 20, query: 'pop');
+      expect(page.songs.map((s) => s.id), ['1', '2']);
+      expect(page.total, 42);
     });
 
+    test(
+      'without total header, total = skip + count; no q when empty',
+      () async {
+        when(
+          dio.get('/admin/songs', queryParameters: {'skip': 0, 'limit': 20}),
+        ).thenAnswer((_) async => _resp(200, [_song(1)]));
+        expect((await ds.getSongs()).total, 1);
+      },
+    );
+
     test('throws on non-200', () async {
-      when(dio.get(any)).thenAnswer((_) async => _resp(500));
-      expect(() => ds.getAllSongs(), throwsA(isA<Exception>()));
+      when(
+        dio.get(any, queryParameters: anyNamed('queryParameters')),
+      ).thenAnswer((_) async => _resp(500));
+      expect(() => ds.getSongs(), throwsA(isA<Exception>()));
     });
 
     test('throws with detail on DioException', () async {
-      when(dio.get(any)).thenThrow(_dioErr('boom'));
+      when(
+        dio.get(any, queryParameters: anyNamed('queryParameters')),
+      ).thenThrow(_dioErr('boom'));
       expect(
-        () => ds.getAllSongs(),
+        () => ds.getSongs(),
         throwsA(predicate((e) => '$e'.contains('boom'))),
       );
     });

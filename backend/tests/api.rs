@@ -3319,3 +3319,29 @@ async fn ai_personalization_per_user(db: PgPool) {
         "tanpa provider aktif"
     );
 }
+
+#[sqlx::test]
+async fn admin_songs_paginated(db: PgPool) {
+    let t = setup(db).await;
+    let a = t.admin().await;
+    for title in ["Satu", "Dua", "Tiga"] {
+        t.upload_song(&a, title, None).await;
+    }
+    let titles = |r: &Res| -> Vec<String> {
+        r.json()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // Terbaru dulu; total di header.
+    let r = t.get("/api/admin/songs?limit=2", Some(&a)).await;
+    assert_eq!(titles(&r), ["Tiga", "Dua"]);
+    assert_eq!(r.headers["x-total-count"], "3");
+    let r = t.get("/api/admin/songs?limit=2&skip=2", Some(&a)).await;
+    assert_eq!(titles(&r), ["Satu"]);
+    let r = t.get("/api/admin/songs?q=TIG", Some(&a)).await;
+    assert_eq!(titles(&r), ["Tiga"]);
+    assert_eq!(r.headers["x-total-count"], "1");
+}

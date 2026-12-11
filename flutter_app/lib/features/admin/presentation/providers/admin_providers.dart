@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
-import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
 import '../../data/datasources/admin_remote_data_source.dart';
+import '../../domain/entities/admin_song_page.dart';
 import '../../domain/entities/ai_config_entity.dart';
 import '../../data/repositories/admin_repository_impl.dart';
 
@@ -36,12 +36,21 @@ final unverifiedUsersProvider = FutureProvider.autoDispose<List<UserEntity>>((
   return result.fold((failure) => throw failure, (users) => users);
 });
 
-final allSongsAdminProvider = FutureProvider.autoDispose<List<SongEntity>>((
-  ref,
-) async {
-  final result = await ref.read(adminRepositoryProvider).getAllSongs();
-  return result.fold((failure) => throw failure, (songs) => songs);
-});
+/// Lagu per halaman di Kelola Lagu.
+const adminSongsPageSize = 20;
+
+/// Halaman [page] (mulai 0) daftar lagu admin untuk kata kunci [query].
+final adminSongsProvider = FutureProvider.autoDispose
+    .family<AdminSongPage, ({int page, String query})>((ref, key) async {
+      final result = await ref
+          .read(adminRepositoryProvider)
+          .getSongs(
+            skip: key.page * adminSongsPageSize,
+            limit: adminSongsPageSize,
+            query: key.query,
+          );
+      return result.fold((failure) => throw failure, (page) => page);
+    });
 
 final aiConfigProvider = FutureProvider.autoDispose<AiConfig>((ref) async {
   final result = await ref.read(adminRepositoryProvider).getAiConfig();
@@ -54,17 +63,3 @@ final aiUsersProvider = FutureProvider.autoDispose<List<AiUserStatus>>((
   final result = await ref.read(adminRepositoryProvider).getAiUsers();
   return result.fold((failure) => throw failure, (users) => users);
 });
-
-/// Pilihan nama artis & album di form edit lagu, dari semua lagu (unik, terurut).
-final songFieldOptionsProvider = Provider.autoDispose
-    .family<List<String>, String>((ref, field) {
-      final songs = ref.watch(allSongsAdminProvider).valueOrNull ?? const [];
-      final seen = <String>{};
-      final out = <String>[
-        for (final s in songs)
-          if ((field == 'album' ? s.album : s.artist)?.trim() case final v?
-              when v.isNotEmpty && seen.add(v.toLowerCase()))
-            v,
-      ];
-      return out..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    });

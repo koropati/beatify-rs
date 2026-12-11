@@ -6,3 +6,6 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/beatify-update
+SuccessExitStatus=75
+# Batas akhir: unduhan ±24 MB di rute lambat GitHub (±25 KB/s) butuh ±15 menit.
+TimeoutStartSec=40min

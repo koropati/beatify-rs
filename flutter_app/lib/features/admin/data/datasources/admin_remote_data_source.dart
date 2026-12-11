@@ -4,6 +4,7 @@ import '../../../auth/data/datasources/auth_remote_data_source.dart'
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/data/models/song_model.dart';
+import '../../domain/entities/admin_song_page.dart';
 import '../../domain/entities/ai_config_entity.dart';
 
 abstract class AdminRemoteDataSource {
@@ -30,7 +31,13 @@ abstract class AdminRemoteDataSource {
     String? role,
     bool? isVerified,
   });
-  Future<List<SongEntity>> getAllSongs();
+
+  /// Lagu publik terbaru dulu, ber-halaman; [query] mencari judul/artis/album/genre.
+  Future<AdminSongPage> getSongs({
+    int skip = 0,
+    int limit = 20,
+    String query = '',
+  });
   Future<SongEntity> updateSong(
     int songId, {
     String? title,
@@ -189,13 +196,28 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
   }
 
   @override
-  Future<List<SongEntity>> getAllSongs() async {
+  Future<AdminSongPage> getSongs({
+    int skip = 0,
+    int limit = 20,
+    String query = '',
+  }) async {
     try {
-      final response = await dio.get('/admin/songs');
+      final response = await dio.get(
+        '/admin/songs',
+        queryParameters: {
+          'skip': skip,
+          'limit': limit,
+          if (query.isNotEmpty) 'q': query,
+        },
+      );
       if (response.statusCode == 200) {
-        return (response.data as List)
-            .map((e) => SongModel.fromJson(e))
-            .toList();
+        final songs = [
+          for (final e in response.data as List) SongModel.fromJson(e),
+        ];
+        final total = int.tryParse(
+          response.headers.value('x-total-count') ?? '',
+        );
+        return AdminSongPage(songs: songs, total: total ?? skip + songs.length);
       }
       throw Exception("Failed to load songs");
     } on DioException catch (e) {

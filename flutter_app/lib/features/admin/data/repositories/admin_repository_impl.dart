@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
+import '../../domain/entities/admin_song_page.dart';
 import '../../domain/entities/ai_config_entity.dart';
 import '../../domain/repositories/admin_repository.dart';
 import '../datasources/admin_remote_data_source.dart';
@@ -108,9 +109,15 @@ class AdminRepositoryImpl implements AdminRepository {
   }
 
   @override
-  Future<Either<Exception, List<SongEntity>>> getAllSongs() async {
+  Future<Either<Exception, AdminSongPage>> getSongs({
+    int skip = 0,
+    int limit = 20,
+    String query = '',
+  }) async {
     try {
-      return Right(await remoteDataSource.getAllSongs());
+      return Right(
+        await remoteDataSource.getSongs(skip: skip, limit: limit, query: query),
+      );
     } catch (e) {
       return Left(Exception(e.toString()));
     }

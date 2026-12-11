@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
+import '../entities/admin_song_page.dart';
 import '../entities/ai_config_entity.dart';
 
 abstract class AdminRepository {
@@ -27,7 +28,11 @@ abstract class AdminRepository {
     String? role,
     bool? isVerified,
   });
-  Future<Either<Exception, List<SongEntity>>> getAllSongs();
+  Future<Either<Exception, AdminSongPage>> getSongs({
+    int skip = 0,
+    int limit = 20,
+    String query = '',
+  });
   Future<Either<Exception, SongEntity>> updateSong(
     int songId, {
     String? title,

@@ -224,6 +224,17 @@ final artistNamesProvider = FutureProvider.autoDispose<List<String>>((
   return names..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 });
 
+/// Nama album di server (pilihan album di form edit lagu).
+final albumNamesProvider = FutureProvider.autoDispose<List<String>>((
+  ref,
+) async {
+  final result = await ref
+      .read(musicRepositoryProvider)
+      .getAlbumsPage(skip: 0, limit: 200);
+  final names = result.fold((e) => throw e, (a) => [for (final x in a) x.name]);
+  return names..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+});
+
 /// Genre yang sudah dipakai (pilihan genre di form upload).
 final genresProvider = FutureProvider.autoDispose<List<String>>((ref) async {
   final result = await ref.read(musicRepositoryProvider).getGenres();
@@ -271,6 +282,7 @@ void refreshCatalog(void Function(ProviderOrFamily) invalidate) {
     artistsPageProvider,
     artistSongsProvider,
     artistNamesProvider,
+    albumNamesProvider,
     genresProvider,
   ]) {
     invalidate(p);

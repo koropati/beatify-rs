@@ -2,6 +2,7 @@ import 'package:dartz/dartz.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:flutter_app/features/admin/domain/entities/admin_song_page.dart';
 import 'package:flutter_app/features/admin/domain/entities/ai_config_entity.dart';
 import 'package:flutter_app/features/admin/presentation/providers/admin_providers.dart';
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart';
@@ -100,23 +101,31 @@ void main() {
     });
   });
 
-  group('allSongsAdminProvider', () {
-    test('returns songs on success', () async {
-      when(mockRepo.getAllSongs()).thenAnswer((_) async => Right([song]));
+  group('adminSongsProvider', () {
+    test('requests the page for the given index and query', () async {
+      when(
+        mockRepo.getSongs(skip: 40, limit: adminSongsPageSize, query: 'pop'),
+      ).thenAnswer((_) async => Right(AdminSongPage(songs: [song], total: 41)));
       final container = makeContainer();
       addTearDown(container.dispose);
-      final result = await container.read(allSongsAdminProvider.future);
-      expect(result.single.id, '1');
+      final page = await container.read(
+        adminSongsProvider((page: 2, query: 'pop')).future,
+      );
+      expect((page.songs.single.id, page.total), ('1', 41));
     });
 
     test('throws on failure', () async {
       when(
-        mockRepo.getAllSongs(),
+        mockRepo.getSongs(
+          skip: anyNamed('skip'),
+          limit: anyNamed('limit'),
+          query: anyNamed('query'),
+        ),
       ).thenAnswer((_) async => Left(Exception('boom')));
       final container = makeContainer();
       addTearDown(container.dispose);
       expect(
-        () => container.read(allSongsAdminProvider.future),
+        () => container.read(adminSongsProvider((page: 0, query: '')).future),
         throwsA(isA<Exception>()),
       );
     });
@@ -153,40 +162,6 @@ void main() {
       );
     });
   });
-
-  test(
-    'songFieldOptionsProvider lists unique sorted artists & albums',
-    () async {
-      SongEntity s(String artist, String? album) => SongEntity(
-        id: artist,
-        title: 'T',
-        artist: artist,
-        album: album,
-        duration: 1,
-        uri: 'u',
-        isLocal: false,
-      );
-      when(mockRepo.getAllSongs()).thenAnswer(
-        (_) async => Right([
-          s('Tulus', 'Monokrom'),
-          s('hindia', ' '),
-          s(' Hindia', null),
-          s('.Feast', 'monokrom'),
-        ]),
-      );
-      final container = makeContainer();
-      addTearDown(container.dispose);
-      final sub = container.listen(
-        songFieldOptionsProvider('artist'),
-        (_, _) {},
-      );
-      addTearDown(sub.close);
-      expect(sub.read(), isEmpty, reason: 'lagu belum dimuat');
-      await container.read(allSongsAdminProvider.future);
-      expect(sub.read(), ['.Feast', 'hindia', 'Tulus']);
-      expect(container.read(songFieldOptionsProvider('album')), ['Monokrom']);
-    },
-  );
 
   group('aiUsersProvider', () {
     test('returns statuses on success', () async {

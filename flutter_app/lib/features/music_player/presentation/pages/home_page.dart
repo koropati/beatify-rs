@@ -20,6 +20,8 @@ import '../widgets/playlist_widgets.dart';
 import 'upload_song_page.dart';
 import '../../../reading_book/presentation/pages/reading_book_page.dart';
 import '../../../admin/presentation/pages/admin_dashboard_page.dart';
+import '../../../admin/presentation/pages/admin_settings_page.dart';
+import '../../../admin/presentation/pages/admin_songs_page.dart';
 import '../../../auth/presentation/pages/profile_page.dart';
 import '../../domain/entities/home_feed_entity.dart';
 import '../../domain/entities/playlist_entity.dart';
@@ -59,8 +61,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
     });
 
-    // Bottom nav maksimal 5 item: di HP, Users dibuka dari tombol di header Home
-    // dan musik perangkat dari Koleksi.
+    // Bottom nav maksimal 5 item: di HP, menu admin (Users, Kelola Lagu,
+    // Pengaturan) dibuka dari tombol di header Home dan musik perangkat dari Koleksi.
     final List<_Dest> dests = isOffline
         ? [
             (
@@ -101,13 +103,26 @@ class _HomePageState extends ConsumerState<HomePage> {
               label: 'Baca',
               page: const ReadingBookPage(),
             ),
-            if (showAdmin && wide)
+            if (showAdmin && wide) ...[
               (
                 icon: Icons.group_outlined,
                 selected: Icons.group_rounded,
                 label: 'Users',
                 page: const AdminDashboardPage(),
               ),
+              (
+                icon: Icons.queue_music_outlined,
+                selected: Icons.queue_music_rounded,
+                label: 'Kelola Lagu',
+                page: const AdminSongsPage(),
+              ),
+              (
+                icon: Icons.settings_outlined,
+                selected: Icons.settings_rounded,
+                label: 'Pengaturan',
+                page: const AdminSettingsPage(),
+              ),
+            ],
             (
               icon: Icons.person_outline_rounded,
               selected: Icons.person_rounded,
@@ -396,14 +411,35 @@ class _HomeContent extends ConsumerWidget {
                       ),
                     ),
                     if (showAdmin)
-                      IconButton(
-                        tooltip: 'Users',
-                        icon: const Icon(Icons.group_outlined),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const AdminDashboardPage(),
+                      PopupMenuButton<Widget>(
+                        tooltip: 'Admin',
+                        icon: const Icon(Icons.admin_panel_settings_outlined),
+                        onSelected: (page) => Navigator.of(
+                          context,
+                        ).push(MaterialPageRoute(builder: (_) => page)),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: AdminDashboardPage(),
+                            child: ListTile(
+                              leading: Icon(Icons.group_outlined),
+                              title: Text('Users'),
+                            ),
                           ),
-                        ),
+                          PopupMenuItem(
+                            value: AdminSongsPage(),
+                            child: ListTile(
+                              leading: Icon(Icons.queue_music_outlined),
+                              title: Text('Kelola Lagu'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: AdminSettingsPage(),
+                            child: ListTile(
+                              leading: Icon(Icons.settings_outlined),
+                              title: Text('Pengaturan'),
+                            ),
+                          ),
+                        ],
                       ),
                     if (canUpload) ...[
                       const SizedBox(width: 8),
