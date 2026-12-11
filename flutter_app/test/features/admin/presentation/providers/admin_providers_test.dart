@@ -187,4 +187,30 @@ void main() {
       expect(container.read(songFieldOptionsProvider('album')), ['Monokrom']);
     },
   );
+
+  group('aiUsersProvider', () {
+    test('returns statuses on success', () async {
+      when(mockRepo.getAiUsers()).thenAnswer(
+        (_) async =>
+            const Right([AiUserStatus(id: 1, username: 'u', state: 'idle')]),
+      );
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect(
+        (await container.read(aiUsersProvider.future)).single.username,
+        'u',
+      );
+    });
+    test('throws on failure', () async {
+      when(
+        mockRepo.getAiUsers(),
+      ).thenAnswer((_) async => Left(Exception('boom')));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect(
+        () => container.read(aiUsersProvider.future),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
 }

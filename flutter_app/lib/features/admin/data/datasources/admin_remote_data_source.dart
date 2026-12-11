@@ -51,6 +51,13 @@ abstract class AdminRemoteDataSource {
 
   /// Mulai analisis di server (berjalan di latar belakang).
   Future<AiConfig> runAiAnalysis();
+
+  /// Interval analisis personal otomatis (jam); 0 = mati.
+  Future<AiConfig> setAiSchedule(int autoHours);
+  Future<List<AiUserStatus>> getAiUsers();
+
+  /// Mulai analisis personal seorang user (berjalan di latar belakang).
+  Future<AiUserStatus> analyzeUser(int userId);
 }
 
 class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
@@ -273,6 +280,39 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     try {
       final response = await dio.post('/admin/ai/analyze');
       return AiConfig.fromJson(response.data);
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error starting analysis");
+    }
+  }
+
+  @override
+  Future<AiConfig> setAiSchedule(int autoHours) async {
+    try {
+      final response = await dio.put(
+        '/admin/ai/schedule',
+        data: {'auto_hours': autoHours},
+      );
+      return AiConfig.fromJson(response.data);
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error saving schedule");
+    }
+  }
+
+  @override
+  Future<List<AiUserStatus>> getAiUsers() async {
+    try {
+      final response = await dio.get('/admin/ai/users');
+      return [for (final u in response.data as List) AiUserStatus.fromJson(u)];
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error loading users");
+    }
+  }
+
+  @override
+  Future<AiUserStatus> analyzeUser(int userId) async {
+    try {
+      final response = await dio.post('/admin/ai/users/$userId/analyze');
+      return AiUserStatus.fromJson(response.data);
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error starting analysis");
     }

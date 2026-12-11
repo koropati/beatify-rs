@@ -44,4 +44,7 @@ abstract class AdminRepository {
     bool? active,
   });
   Future<Either<Exception, AiConfig>> runAiAnalysis();
+  Future<Either<Exception, AiConfig>> setAiSchedule(int autoHours);
+  Future<Either<Exception, List<AiUserStatus>>> getAiUsers();
+  Future<Either<Exception, AiUserStatus>> analyzeUser(int userId);
 }

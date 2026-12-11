@@ -67,4 +67,27 @@ void main() {
     expect(song(' Indie, Pop ,, ').genres, ['Indie', 'Pop']);
     expect(song(null).genres, isEmpty);
   });
+
+  test('AiConfig.autoHours and AiUserStatus.fromJson', () {
+    expect(AiConfig.fromJson({'auto_hours': 24}).autoHours, 24);
+    expect(AiConfig.fromJson({}).autoHours, 0);
+    final u = AiUserStatus.fromJson({
+      'id': 2,
+      'username': 'u',
+      'state': 'running',
+      'message': 'm',
+      'analyzed_at': 1700000000,
+      'plays': 5,
+    });
+    expect(
+      [u.id, u.username, u.running, u.message, u.plays],
+      [2, 'u', true, 'm', 5],
+    );
+    expect(u.analyzedAt, DateTime.fromMillisecondsSinceEpoch(1700000000000));
+    final idle = AiUserStatus.fromJson({'id': 3, 'username': 'v'});
+    expect(
+      [idle.state, idle.running, idle.analyzedAt, idle.plays],
+      ['idle', false, null, 0],
+    );
+  });
 }

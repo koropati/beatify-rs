@@ -187,4 +187,31 @@ class AdminRepositoryImpl implements AdminRepository {
       return Left(Exception(e.toString()));
     }
   }
+
+  @override
+  Future<Either<Exception, AiConfig>> setAiSchedule(int autoHours) async {
+    try {
+      return Right(await remoteDataSource.setAiSchedule(autoHours));
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, List<AiUserStatus>>> getAiUsers() async {
+    try {
+      return Right(await remoteDataSource.getAiUsers());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, AiUserStatus>> analyzeUser(int userId) async {
+    try {
+      return Right(await remoteDataSource.analyzeUser(userId));
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
 }

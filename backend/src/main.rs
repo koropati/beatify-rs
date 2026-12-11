@@ -51,10 +51,23 @@ async fn main() -> anyhow::Result<()> {
             let bind = env("BIND", "127.0.0.1:8000");
             let listener = tokio::net::TcpListener::bind(&bind).await?;
             tracing::info!("Beatify API di http://{bind}");
-            let app = beatify::app(AppState {
+            let state = AppState {
                 db,
                 cfg: Arc::new(cfg),
+            };
+            // Personalisasi AI otomatis (jadwal diatur admin); cek tiap 10 menit.
+            let ticker = state.clone();
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+                    match beatify::ai_auto_tick(&ticker).await {
+                        Ok(0) => {}
+                        Ok(n) => tracing::info!("personalisasi AI otomatis: {n} user"),
+                        Err(e) => tracing::warn!("personalisasi AI otomatis: {}", e.1),
+                    }
+                }
             });
+            let app = beatify::app(state);
             axum::serve(listener, app)
                 .with_graceful_shutdown(shutdown())
                 .await?;

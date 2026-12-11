@@ -8,7 +8,8 @@ import '../../domain/entities/ai_config_entity.dart';
 import '../providers/admin_providers.dart';
 
 /// Pengaturan AI di tab Pengaturan admin: API key & model per provider, provider
-/// aktif, dan tombol analisis katalog (membuat mix & melengkapi genre).
+/// aktif, analisis katalog (mix & genre), dan personalisasi per user (manual
+/// per user atau terjadwal).
 class AiSettingsCard extends ConsumerStatefulWidget {
   const AiSettingsCard({super.key});
 
@@ -26,13 +27,19 @@ class _AiSettingsCardState extends ConsumerState<AiSettingsCard> {
     super.dispose();
   }
 
-  /// Selama analisis berjalan, status dimuat ulang tiap 3 detik.
-  void _syncPolling(bool running) {
+  /// Selama ada analisis (katalog atau user) berjalan, status dimuat ulang
+  /// tiap 3 detik.
+  void _syncPolling() {
+    final config = ref.read(aiConfigProvider).valueOrNull;
+    final users = ref.read(aiUsersProvider).valueOrNull;
+    final running = config == null || users == null
+        ? _poll != null
+        : config.running || users.any((u) => u.running);
     if (running && _poll == null) {
-      _poll = Timer.periodic(
-        const Duration(seconds: 3),
-        (_) => ref.invalidate(aiConfigProvider),
-      );
+      _poll = Timer.periodic(const Duration(seconds: 3), (_) {
+        ref.invalidate(aiConfigProvider);
+        ref.invalidate(aiUsersProvider);
+      });
     } else if (!running && _poll != null) {
       _poll!.cancel();
       _poll = null;
@@ -81,12 +88,32 @@ class _AiSettingsCardState extends ConsumerState<AiSettingsCard> {
     });
   }
 
+  Future<void> _schedule(int hours) async {
+    setState(() => _busy = true);
+    final result = await ref.read(adminRepositoryProvider).setAiSchedule(hours);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    result.fold((e) => _toast(e.toString(), error: true), (_) {
+      ref.invalidate(aiConfigProvider);
+      _toast(hours == 0 ? 'Jadwal otomatis dimatikan' : 'Jadwal disimpan');
+    });
+  }
+
+  Future<void> _analyzeUser(AiUserStatus u) async {
+    setState(() => _busy = true);
+    final result = await ref.read(adminRepositoryProvider).analyzeUser(u.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    result.fold((e) => _toast(e.toString(), error: true), (_) {
+      ref.invalidate(aiUsersProvider);
+      _toast('Analisis ${u.username} dimulai');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    ref.listen(
-      aiConfigProvider,
-      (_, next) => _syncPolling(next.valueOrNull?.running ?? _poll != null),
-    );
+    ref.listen(aiConfigProvider, (_, _) => _syncPolling());
+    ref.listen(aiUsersProvider, (_, _) => _syncPolling());
     final config = ref.watch(aiConfigProvider);
     final c = config.valueOrNull;
     return Card(
@@ -158,6 +185,13 @@ class _AiSettingsCardState extends ConsumerState<AiSettingsCard> {
                     done: on ? '${p.name} aktif' : 'AI dinonaktifkan',
                   ),
                 ),
+              const Divider(height: 32),
+              _PersonalSection(
+                config: c,
+                busy: _busy,
+                onSchedule: _schedule,
+                onAnalyze: _analyzeUser,
+              ),
             ],
           ],
         ),
@@ -341,6 +375,127 @@ class _ProviderTileState extends State<_ProviderTile> {
               ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// Personalisasi per user: jadwal otomatis + daftar user dengan tombol analisis.
+class _PersonalSection extends ConsumerWidget {
+  const _PersonalSection({
+    required this.config,
+    required this.busy,
+    required this.onSchedule,
+    required this.onAnalyze,
+  });
+  final AiConfig config;
+  final bool busy;
+  final ValueChanged<int> onSchedule;
+  final ValueChanged<AiUserStatus> onAnalyze;
+
+  static const _intervals = {
+    0: 'Mati',
+    6: 'Tiap 6 jam',
+    12: 'Tiap 12 jam',
+    24: 'Tiap hari',
+    72: 'Tiap 3 hari',
+    168: 'Tiap minggu',
+  };
+
+  static String _when(DateTime t) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(t.day)}/${two(t.month)}/${t.year} ${two(t.hour)}:${two(t.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final users = ref.watch(aiUsersProvider);
+    final hours = config.autoHours;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Personalisasi per user',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'AI membaca riwayat dengar user (sering diputar, disukai, baru '
+          'diputar) lalu memilih rekomendasi dan mix pribadi. Hasilnya '
+          'digabung dengan rekomendasi statistik di beranda user tersebut.',
+          style: TextStyle(color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          key: ValueKey(hours),
+          initialValue: _intervals.containsKey(hours) ? hours : null,
+          decoration: const InputDecoration(
+            labelText: 'Analisis otomatis',
+            helperText:
+                'Hanya untuk user yang memutar lagu baru sejak analisis '
+                'terakhirnya',
+          ),
+          items: [
+            for (final e in _intervals.entries)
+              DropdownMenuItem(value: e.key, child: Text(e.value)),
+            if (!_intervals.containsKey(hours))
+              DropdownMenuItem(value: hours, child: Text('Tiap $hours jam')),
+          ],
+          onChanged: busy || config.active == null
+              ? null
+              : (v) {
+                  if (v != null && v != hours) onSchedule(v);
+                },
+        ),
+        const SizedBox(height: 8),
+        switch (users) {
+          AsyncValue(:final valueOrNull?) => ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('User (${valueOrNull.length})'),
+            children: [
+              for (final u in valueOrNull)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(u.username),
+                  subtitle: Text(
+                    [
+                      '${u.plays} putar',
+                      switch (u.state) {
+                        'running' => 'sedang dianalisis…',
+                        'error' => 'gagal: ${u.message ?? ''}',
+                        _ when u.analyzedAt != null =>
+                          'terakhir ${_when(u.analyzedAt!)}'
+                              '${u.message == null ? '' : ' · ${u.message}'}',
+                        _ => 'belum dianalisis',
+                      },
+                    ].join(' · '),
+                    style: TextStyle(
+                      color: u.state == 'error'
+                          ? AppColors.danger
+                          : AppColors.textMuted,
+                    ),
+                  ),
+                  trailing: u.running
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : TextButton(
+                          onPressed: busy || config.active == null
+                              ? null
+                              : () => onAnalyze(u),
+                          child: const Text('Analisis'),
+                        ),
+                ),
+            ],
+          ),
+          AsyncValue(:final error?) => Text(
+            error.toString().replaceAll('Exception: ', ''),
+            style: const TextStyle(color: AppColors.danger),
+          ),
+          _ => const LinearProgressIndicator(),
+        },
       ],
     );
   }

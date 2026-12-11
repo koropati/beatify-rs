@@ -8,8 +8,11 @@
 //!
 //! User baru (belum ada riwayat) otomatis mendapat lagu populer lalu terbaru.
 //!
-//! Mix: per artis & genre favorit, campuran dua genre favorit, lintas artis, lalu
-//! mix hasil analisis AI (lihat `ai.rs`) yang paling cocok dengan selera user.
+//! Bila admin sudah menjalankan personalisasi AI untuk user ini (lihat `ai.rs`),
+//! rekomendasi AI-nya diselang-seling dengan rekomendasi statistik di atas.
+//!
+//! Mix: mix pribadi dari AI, per artis & genre favorit, campuran dua genre favorit,
+//! lintas artis, lalu mix katalog dari AI yang paling cocok dengan selera user.
 //! Judul mix selalu unik.
 
 use std::collections::{HashMap, HashSet};
@@ -106,14 +109,18 @@ fn genres_of(s: &Song) -> impl Iterator<Item = &str> {
 }
 
 /// Gabungkan dua daftar bergantian (a1, b1, a2, b2, ...) tanpa duplikat.
-fn interleave(a: &[&Song], b: &[&Song]) -> Vec<i64> {
+fn interleave(a: &[i64], b: &[i64]) -> Vec<i64> {
     let mut seen = HashSet::new();
     (0..a.len().max(b.len()))
         .flat_map(|i| [a.get(i), b.get(i)])
         .flatten()
-        .map(|s| s.id)
+        .copied()
         .filter(|id| seen.insert(*id))
         .collect()
+}
+
+fn ids(songs: &[&Song]) -> Vec<i64> {
+    songs.iter().map(|s| s.id).collect()
 }
 
 fn trimmed(v: Option<&str>) -> Option<&str> {
@@ -288,7 +295,18 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
             .map(|song| s.song_out(song.clone()))
             .collect()
     };
-    let rec = recommend(u.id, &counts, &songs);
+    let played_ids: HashSet<i64> = mine.iter().map(|(id, _)| *id).collect();
+    // Rekomendasi AI pribadi (yang belum diputar) bergantian dengan rekomendasi statistik.
+    let ai_rec: Vec<i64> = sqlx::query_scalar("SELECT recommended FROM user_ai WHERE user_id = $1")
+        .bind(u.id)
+        .fetch_optional(&s.db)
+        .await?
+        .unwrap_or_default();
+    let ai_rec: Vec<i64> = ai_rec
+        .into_iter()
+        .filter(|id| !played_ids.contains(id))
+        .collect();
+    let rec = interleave(&ai_rec, &recommend(u.id, &counts, &songs));
     // Urutan minat: lagu rekomendasi (belum diputar), lalu yang sering diputar.
     let ranked: Vec<&Song> = rec
         .iter()
@@ -353,6 +371,19 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
             songs: out(&mut recent.into_iter()),
         },
     ];
+    // Mix pribadi dari AI dulu.
+    let personal: Vec<(String, Vec<i64>)> =
+        sqlx::query_as("SELECT name, song_ids FROM user_ai_mixes WHERE user_id = $1 ORDER BY id")
+            .bind(u.id)
+            .fetch_all(&s.db)
+            .await?;
+    for (name, ids) in personal {
+        sections.push(Section {
+            key: "personal_mix",
+            title: name,
+            songs: out(&mut ids.into_iter()),
+        });
+    }
     // Mix per artis favorit: lagu artis itu lalu lagu lain dengan genre serupa.
     for fav in stats.top_artists.iter().take(2) {
         let name = fav.name.trim();
@@ -397,7 +428,7 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
         sections.push(Section {
             key: "blend_mix",
             title: format!("Mix {a} & {b}"),
-            songs: out(&mut interleave(&of_genre(a), &of_genre(b)).into_iter()),
+            songs: out(&mut interleave(&ids(&of_genre(a)), &ids(&of_genre(b))).into_iter()),
         });
     }
     // Lintas artis: lagu rekomendasi, maksimal PER_ARTIST lagu per artis.
@@ -435,7 +466,6 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
         .take(5)
         .map(|n| n.name.as_str())
         .collect();
-    let played_ids: HashSet<i64> = mine.iter().map(|(id, _)| *id).collect();
     let fit = |ids: &[i64]| -> usize {
         ids.iter()
             .filter_map(|id| songs.get(id))

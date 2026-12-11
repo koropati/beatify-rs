@@ -264,4 +264,25 @@ void main() {
       expect((await repo.runAiAnalysis()).isLeft(), true);
     });
   });
+
+  group('AI per user', () {
+    const config = AiConfig(status: 'idle', providers: [], mixes: []);
+    const status = AiUserStatus(id: 1, username: 'u', state: 'done');
+    test('Right on success', () async {
+      when(mockRemote.setAiSchedule(6)).thenAnswer((_) async => config);
+      when(mockRemote.getAiUsers()).thenAnswer((_) async => [status]);
+      when(mockRemote.analyzeUser(1)).thenAnswer((_) async => status);
+      expect((await repo.setAiSchedule(6)).isRight(), true);
+      expect((await repo.getAiUsers()).isRight(), true);
+      expect((await repo.analyzeUser(1)).isRight(), true);
+    });
+    test('Left on error', () async {
+      when(mockRemote.setAiSchedule(any)).thenThrow(Exception('x'));
+      when(mockRemote.getAiUsers()).thenThrow(Exception('x'));
+      when(mockRemote.analyzeUser(any)).thenThrow(Exception('x'));
+      expect((await repo.setAiSchedule(6)).isLeft(), true);
+      expect((await repo.getAiUsers()).isLeft(), true);
+      expect((await repo.analyzeUser(1)).isLeft(), true);
+    });
+  });
 }

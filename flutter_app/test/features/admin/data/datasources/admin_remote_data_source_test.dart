@@ -431,4 +431,70 @@ void main() {
       );
     });
   });
+
+  group('setAiSchedule', () {
+    test('puts interval', () async {
+      when(
+        dio.put('/admin/ai/schedule', data: {'auto_hours': 24}),
+      ).thenAnswer((_) async => _resp(200, {...aiJson, 'auto_hours': 24}));
+      expect((await ds.setAiSchedule(24)).autoHours, 24);
+    });
+    test('throws with detail / default', () async {
+      when(
+        dio.put('/admin/ai/schedule', data: anyNamed('data')),
+      ).thenThrow(_dioErr('bad'));
+      expect(
+        ds.setAiSchedule(1),
+        throwsA(predicate((e) => '$e'.contains('bad'))),
+      );
+      when(
+        dio.put('/admin/ai/schedule', data: anyNamed('data')),
+      ).thenThrow(_dioErr());
+      expect(
+        ds.setAiSchedule(1),
+        throwsA(predicate((e) => '$e'.contains('Error saving schedule'))),
+      );
+    });
+  });
+
+  group('getAiUsers', () {
+    test('returns statuses', () async {
+      when(dio.get('/admin/ai/users')).thenAnswer(
+        (_) async => _resp(200, [
+          {'id': 1, 'username': 'u', 'state': 'done'},
+        ]),
+      );
+      expect((await ds.getAiUsers()).single.state, 'done');
+    });
+    test('throws with detail / default', () async {
+      when(dio.get('/admin/ai/users')).thenThrow(_dioErr('nope'));
+      expect(ds.getAiUsers(), throwsA(predicate((e) => '$e'.contains('nope'))));
+      when(dio.get('/admin/ai/users')).thenThrow(_dioErr());
+      expect(
+        ds.getAiUsers(),
+        throwsA(predicate((e) => '$e'.contains('Error loading users'))),
+      );
+    });
+  });
+
+  group('analyzeUser', () {
+    test('returns status', () async {
+      when(dio.post('/admin/ai/users/1/analyze')).thenAnswer(
+        (_) async => _resp(200, {'id': 1, 'username': 'u', 'state': 'running'}),
+      );
+      expect((await ds.analyzeUser(1)).running, true);
+    });
+    test('throws with detail / default', () async {
+      when(dio.post('/admin/ai/users/1/analyze')).thenThrow(_dioErr('busy'));
+      expect(
+        ds.analyzeUser(1),
+        throwsA(predicate((e) => '$e'.contains('busy'))),
+      );
+      when(dio.post('/admin/ai/users/1/analyze')).thenThrow(_dioErr());
+      expect(
+        ds.analyzeUser(1),
+        throwsA(predicate((e) => '$e'.contains('Error starting analysis'))),
+      );
+    });
+  });
 }

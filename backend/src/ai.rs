@@ -4,13 +4,23 @@
 //! band/proyek lainnya, per genre, campuran genre, tema/mood) dan melengkapi genre
 //! lagu yang masih kosong. Mix dipakai beranda semua user.
 //!
+//! Personalisasi per user: AI membaca riwayat dengar seorang user (sering diputar,
+//! disukai, baru diputar) dan memilih rekomendasi + mix pribadi; beranda menggabungkan
+//! hasil ini dengan rekomendasi statistik. Dipicu admin per user, atau otomatis
+//! ([auto_tick]) tiap `ai_auto_hours` jam untuk user yang memutar lagu baru sejak
+//! analisis terakhirnya.
+//!
 //! Analisis berjalan di latar belakang (bisa lebih dari batas 100 detik Cloudflare);
-//! statusnya disimpan di tabel settings dan dibaca admin lewat GET.
+//! status katalog disimpan di tabel settings, status per user di tabel user_ai.
 
 use std::{collections::HashSet, time::Duration};
 
 use anyhow::Context;
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -36,6 +46,12 @@ const STALE: i64 = 20 * 60;
 const MAX_SONGS: i64 = 1500;
 const MAX_MIXES: usize = 30;
 const MAX_MIX_SONGS: usize = 50;
+const MAX_USER_MIXES: usize = 6;
+const MAX_RECOMMENDED: usize = 50;
+/// User yang dianalisis otomatis per putaran jadwal (berurutan, satu per satu).
+const AUTO_BATCH: i64 = 20;
+/// Jadwal otomatis maksimal 30 hari.
+const MAX_AUTO_HOURS: i64 = 720;
 
 const PROMPT: &str = r#"Kamu kurator musik untuk aplikasi streaming. Kamu menerima katalog lagu, satu baris per lagu: id|judul|artis|album|genre.
 
@@ -49,6 +65,15 @@ Aturan mix:
 - Tiap mix 3-50 lagu, hanya id dari katalog. Satu lagu boleh masuk beberapa mix. Maksimal 30 mix.
 
 Aturan genres: hanya untuk lagu yang kolom genrenya kosong, 1-3 genre per lagu; lewati bila tidak yakin."#;
+
+const USER_PROMPT: &str = r#"Kamu kurator musik pribadi untuk satu user aplikasi streaming. Kamu menerima profil dengarnya (id lagu yang sering diputar beserta jumlahnya, yang disukai, dan yang baru diputar) serta katalog lagu, satu baris per lagu: id|judul|artis|album|genre.
+
+Balas HANYA dengan JSON:
+{"recommended": [1, 2, 3], "mixes": [{"name": "Mix ...", "song_ids": [1, 2, 3]}]}
+
+- recommended: 10-30 lagu yang belum ia putar tetapi paling cocok dengan seleranya (artis, band lain sang penyanyi, genre, tema, mood), paling cocok dulu.
+- mixes: 2-6 mix pribadi bernama unik diawali "Mix " yang menggambarkan seleranya, mis. "Mix Galau Malam", "Mix Indie Santai", "Mix Semangat Pagi". Tiap mix 3-50 lagu; boleh mencampur lagu favoritnya dengan temuan baru.
+- Hanya id dari katalog; jangan memasukkan lagu yang tidak kamu yakini cocok."#;
 
 #[derive(Serialize)]
 pub struct ProviderOut {
@@ -75,6 +100,8 @@ pub struct AiOut {
     message: Option<String>,
     providers: Vec<ProviderOut>,
     mixes: Vec<MixOut>,
+    /// Interval analisis otomatis per user (jam); 0 = mati.
+    auto_hours: i64,
 }
 
 fn key_of(id: &str) -> String {
@@ -153,7 +180,45 @@ async fn config(s: &AppState) -> ApiResult<AiOut> {
         )
         .fetch_all(&s.db)
         .await?,
+        auto_hours: auto_hours(s).await?,
     })
+}
+
+async fn auto_hours(s: &AppState) -> ApiResult<i64> {
+    Ok(settings::read(s, "ai_auto_hours")
+        .await?
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0))
+}
+
+/// Provider aktif beserta key & modelnya.
+struct Cred {
+    provider: String,
+    key: String,
+    model: String,
+}
+
+async fn active(s: &AppState) -> ApiResult<Option<Cred>> {
+    let Some(provider) = settings::read(s, "ai_active").await? else {
+        return Ok(None);
+    };
+    let default = PROVIDERS
+        .iter()
+        .find(|p| p.0 == provider)
+        .map_or("", |p| p.2);
+    Ok(Some(Cred {
+        key: settings::read(s, &key_of(&provider))
+            .await?
+            .unwrap_or_default(),
+        model: model(s, &provider, default).await?,
+        provider,
+    }))
+}
+
+async fn require_active(s: &AppState) -> ApiResult<Cred> {
+    active(s)
+        .await?
+        .ok_or_else(|| err(StatusCode::BAD_REQUEST, "No active AI provider"))
 }
 
 pub async fn get(
@@ -210,34 +275,262 @@ pub async fn analyze(
     CurrentUser(admin): CurrentUser,
 ) -> ApiResult<Json<AiOut>> {
     admin.require_admin()?;
-    let id = settings::read(&s, "ai_active")
-        .await?
-        .ok_or_else(|| err(StatusCode::BAD_REQUEST, "No active AI provider"))?;
+    let cred = require_active(&s).await?;
     if status(&s).await? == "running" {
         return Err(err(StatusCode::CONFLICT, "Analysis already running"));
     }
-    let default = PROVIDERS.iter().find(|p| p.0 == id).map_or("", |p| p.2);
-    let key = settings::read(&s, &key_of(&id)).await?.unwrap_or_default();
-    let model = model(&s, &id, default).await?;
     settings::write(&s, "ai_state", "running").await?;
     settings::write(&s, "ai_started", &now().to_string()).await?;
     clear(&s, "ai_message").await?;
-    tokio::spawn(run(s.clone(), id, key, model));
+    tokio::spawn(run(s.clone(), cred));
     Ok(Json(config(&s).await?))
 }
 
-async fn run(s: AppState, provider: String, key: String, model: String) {
-    let (state, message) = match analyze_catalog(&s, &provider, &key, &model).await {
+async fn run(s: AppState, cred: Cred) {
+    let (state, message) = outcome(analyze_catalog(&s, &cred).await);
+    // Gagal menulis status = DB mati; status "running" lalu kedaluwarsa sendiri (STALE).
+    let _ = settings::write(&s, "ai_message", &message).await;
+    let _ = settings::write(&s, "ai_state", state).await;
+}
+
+fn outcome(r: anyhow::Result<String>) -> (&'static str, String) {
+    match r {
         Ok(m) => ("done", m),
         Err(e) => {
             tracing::warn!("analisis AI: {e:#}");
             ("error", format!("{e:#}"))
         }
-    };
-    // Gagal menulis status = DB mati; status "running" lalu kedaluwarsa sendiri (STALE).
-    let _ = settings::write(&s, "ai_message", &message).await;
-    let _ = settings::write(&s, "ai_state", state).await;
+    }
 }
+
+#[derive(Deserialize)]
+pub struct Schedule {
+    auto_hours: i64,
+}
+
+/// Admin mengatur interval analisis otomatis per user (0 = mati).
+pub async fn schedule(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    JsonIn(req): JsonIn<Schedule>,
+) -> ApiResult<Json<AiOut>> {
+    admin.require_admin()?;
+    if !(0..=MAX_AUTO_HOURS).contains(&req.auto_hours) {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "auto_hours must be between 0 and 720",
+        ));
+    }
+    settings::write(&s, "ai_auto_hours", &req.auto_hours.to_string()).await?;
+    Ok(Json(config(&s).await?))
+}
+
+// ---------- Per user ----------
+
+#[derive(Serialize, FromRow)]
+pub struct UserAiOut {
+    id: i64,
+    username: String,
+    /// idle, running, done, error.
+    state: String,
+    message: Option<String>,
+    /// Unix detik analisis terakhir yang berhasil.
+    analyzed_at: Option<i64>,
+    plays: i64,
+}
+
+async fn user_status(s: &AppState, user: Option<i64>) -> ApiResult<Vec<UserAiOut>> {
+    // "running" yang basi (server restart di tengah analisis) dilaporkan sebagai error.
+    Ok(sqlx::query_as(
+        "SELECT u.id, u.username,
+                CASE WHEN a.state = 'running' AND a.started_at < $1 THEN 'error'
+                     ELSE COALESCE(a.state, 'idle') END AS state,
+                CASE WHEN a.state = 'running' AND a.started_at < $1
+                     THEN 'Analisis terhenti sebelum selesai; jalankan lagi.'
+                     ELSE a.message END AS message,
+                a.analyzed_at,
+                (SELECT COUNT(*) FROM plays p WHERE p.user_id = u.id) AS plays
+         FROM users u LEFT JOIN user_ai a ON a.user_id = u.id
+         WHERE $2::BIGINT IS NULL OR u.id = $2 ORDER BY u.id",
+    )
+    .bind(now() - STALE)
+    .bind(user)
+    .fetch_all(&s.db)
+    .await?)
+}
+
+/// Status personalisasi AI semua user.
+pub async fn users(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+) -> ApiResult<Json<Vec<UserAiOut>>> {
+    admin.require_admin()?;
+    Ok(Json(user_status(&s, None).await?))
+}
+
+/// Admin memicu analisis personal seorang user (di latar belakang).
+pub async fn analyze_user(
+    State(s): State<AppState>,
+    CurrentUser(admin): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<UserAiOut>> {
+    admin.require_admin()?;
+    let status = user_status(&s, Some(id))
+        .await?
+        .pop()
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "User not found"))?;
+    let cred = require_active(&s).await?;
+    if status.state == "running" {
+        return Err(err(StatusCode::CONFLICT, "Analysis already running"));
+    }
+    start_user(&s, id).await?;
+    let s2 = s.clone();
+    tokio::spawn(async move { run_user(&s2, id, &cred).await });
+    Ok(Json(user_status(&s, Some(id)).await?.remove(0)))
+}
+
+async fn start_user(s: &AppState, id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO user_ai (user_id, state, started_at) VALUES ($1, 'running', $2)
+         ON CONFLICT (user_id) DO UPDATE SET state = 'running', message = NULL, started_at = $2",
+    )
+    .bind(id)
+    .bind(now())
+    .execute(&s.db)
+    .await?;
+    Ok(())
+}
+
+async fn run_user(s: &AppState, id: i64, cred: &Cred) {
+    let (state, message) = outcome(personalize(s, id, cred).await);
+    // Gagal menulis status = DB mati; status "running" lalu kedaluwarsa sendiri (STALE).
+    let _ = sqlx::query(
+        "UPDATE user_ai SET state = $2, message = $3,
+         analyzed_at = CASE WHEN $2 = 'done' THEN $4 ELSE analyzed_at END WHERE user_id = $1",
+    )
+    .bind(id)
+    .bind(state)
+    .bind(message)
+    .bind(now())
+    .execute(&s.db)
+    .await;
+}
+
+/// Satu putaran jadwal: analisis ulang user yang memutar lagu baru sejak analisis
+/// terakhirnya dan belum dicoba selama `ai_auto_hours` jam. Dipanggil berkala oleh
+/// server; mengembalikan jumlah user yang dianalisis.
+pub async fn auto_tick(s: &AppState) -> ApiResult<usize> {
+    let hours = auto_hours(s).await?;
+    let cred = active(s).await?;
+    let (Some(cred), true) = (cred, hours > 0) else {
+        return Ok(0);
+    };
+    let due: Vec<i64> = sqlx::query_scalar(
+        "SELECT u.id FROM users u LEFT JOIN user_ai a ON a.user_id = u.id
+         WHERE COALESCE(a.started_at, 0) < $1
+           AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id = u.id
+                       AND p.played_at > COALESCE(a.analyzed_at, 0))
+         ORDER BY COALESCE(a.started_at, 0), u.id LIMIT $2",
+    )
+    .bind(now() - hours * 3600)
+    .bind(AUTO_BATCH)
+    .fetch_all(&s.db)
+    .await?;
+    for &id in &due {
+        start_user(s, id).await?;
+        run_user(s, id, &cred).await;
+    }
+    Ok(due.len())
+}
+
+#[derive(Deserialize)]
+struct UserPlan {
+    #[serde(default)]
+    recommended: Vec<i64>,
+    #[serde(default)]
+    mixes: Vec<MixPlan>,
+}
+
+fn ids_text(ids: &[i64]) -> String {
+    let v: Vec<String> = ids.iter().map(i64::to_string).collect();
+    v.join(", ")
+}
+
+async fn personalize(s: &AppState, user: i64, cred: &Cred) -> anyhow::Result<String> {
+    let played: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT song_id, COUNT(*) FROM plays WHERE user_id = $1
+         GROUP BY song_id ORDER BY COUNT(*) DESC, song_id LIMIT 50",
+    )
+    .bind(user)
+    .fetch_all(&s.db)
+    .await?;
+    let liked: Vec<i64> = sqlx::query_scalar(
+        "SELECT song_id FROM liked_songs WHERE user_id = $1 ORDER BY position DESC LIMIT 50",
+    )
+    .bind(user)
+    .fetch_all(&s.db)
+    .await?;
+    anyhow::ensure!(
+        !played.is_empty() || !liked.is_empty(),
+        "User belum punya riwayat dengar"
+    );
+    let recent: Vec<i64> = sqlx::query_scalar(
+        "SELECT song_id FROM plays WHERE user_id = $1
+         GROUP BY song_id ORDER BY MAX(id) DESC LIMIT 20",
+    )
+    .bind(user)
+    .fetch_all(&s.db)
+    .await?;
+    let (known, catalog) = catalog(s).await?;
+    let top: Vec<String> = played.iter().map(|(id, n)| format!("{id}×{n}")).collect();
+    let profile = format!(
+        "Sering diputar (id×jumlah): {}\nDisukai: {}\nBaru diputar: {}\n\n{catalog}",
+        top.join(", "),
+        ids_text(&liked),
+        ids_text(&recent),
+    );
+    let text = complete(s.cfg.ai_base_url.as_deref(), cred, USER_PROMPT, &profile).await?;
+    let plan: UserPlan = parse_json(&text)?;
+    let mixes = valid_mixes(plan.mixes, &known, MAX_USER_MIXES);
+    let mut seen = HashSet::new();
+    let recommended: Vec<i64> = plan
+        .recommended
+        .into_iter()
+        .filter(|id| known.contains(id) && seen.insert(*id))
+        .take(MAX_RECOMMENDED)
+        .collect();
+    anyhow::ensure!(
+        !mixes.is_empty() || !recommended.is_empty(),
+        "AI tidak menghasilkan rekomendasi yang valid"
+    );
+
+    let mut tx = s.db.begin().await?;
+    sqlx::query("DELETE FROM user_ai_mixes WHERE user_id = $1")
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    for (name, ids) in &mixes {
+        sqlx::query("INSERT INTO user_ai_mixes (user_id, name, song_ids) VALUES ($1, $2, $3)")
+            .bind(user)
+            .bind(name)
+            .bind(ids)
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::query("UPDATE user_ai SET recommended = $2 WHERE user_id = $1")
+        .bind(user)
+        .bind(&recommended)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(format!(
+        "{} mix pribadi, {} lagu rekomendasi",
+        mixes.len(),
+        recommended.len()
+    ))
+}
+
+// ---------- Katalog ----------
 
 #[derive(FromRow)]
 struct Row {
@@ -246,6 +539,37 @@ struct Row {
     artist: String,
     album: Option<String>,
     genre: Option<String>,
+}
+
+/// Id lagu + teks katalog untuk prompt (satu baris per lagu).
+async fn catalog(s: &AppState) -> anyhow::Result<(HashSet<i64>, String)> {
+    let songs: Vec<Row> =
+        sqlx::query_as("SELECT id, title, artist, album, genre FROM songs ORDER BY id LIMIT $1")
+            .bind(MAX_SONGS)
+            .fetch_all(&s.db)
+            .await?;
+    anyhow::ensure!(!songs.is_empty(), "Belum ada lagu untuk dianalisis");
+    let lines: Vec<String> = songs
+        .iter()
+        .map(|r| {
+            let opt = |v: &Option<String>| v.clone().unwrap_or_default();
+            format!(
+                "{}|{}|{}|{}|{}",
+                r.id,
+                r.title,
+                r.artist,
+                opt(&r.album),
+                opt(&r.genre)
+            )
+        })
+        .collect();
+    Ok((
+        songs.iter().map(|r| r.id).collect(),
+        format!(
+            "Katalog (id|judul|artis|album|genre):\n{}",
+            lines.join("\n")
+        ),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -263,7 +587,7 @@ struct MixPlan {
 }
 
 /// JSON pertama..terakhir di teks (AI kadang membungkusnya dengan ```json).
-fn parse_plan(text: &str) -> anyhow::Result<Plan> {
+fn parse_json<T: serde::de::DeserializeOwned>(text: &str) -> anyhow::Result<T> {
     let json = text
         .find('{')
         .zip(text.rfind('}'))
@@ -272,41 +596,11 @@ fn parse_plan(text: &str) -> anyhow::Result<Plan> {
     serde_json::from_str(json).context("Respons AI bukan JSON yang valid")
 }
 
-async fn analyze_catalog(
-    s: &AppState,
-    provider: &str,
-    key: &str,
-    model: &str,
-) -> anyhow::Result<String> {
-    let songs: Vec<Row> =
-        sqlx::query_as("SELECT id, title, artist, album, genre FROM songs ORDER BY id LIMIT $1")
-            .bind(MAX_SONGS)
-            .fetch_all(&s.db)
-            .await?;
-    anyhow::ensure!(!songs.is_empty(), "Belum ada lagu untuk dianalisis");
-    let catalog: Vec<String> = songs
-        .iter()
-        .map(|r| {
-            let opt = |v: &Option<String>| v.clone().unwrap_or_default();
-            format!(
-                "{}|{}|{}|{}|{}",
-                r.id,
-                r.title,
-                r.artist,
-                opt(&r.album),
-                opt(&r.genre)
-            )
-        })
-        .collect();
-    let base = s.cfg.ai_base_url.as_deref();
-    let text = complete(base, provider, key, model, &catalog.join("\n")).await?;
-    let plan = parse_plan(&text)?;
-
-    let known: HashSet<i64> = songs.iter().map(|r| r.id).collect();
+/// Mix dari AI yang layak: nama diawali "Mix " dan unik, minimal 3 lagu yang ada
+/// di katalog (tanpa duplikat), maksimal [max] mix.
+fn valid_mixes(plan: Vec<MixPlan>, known: &HashSet<i64>, max: usize) -> Vec<(String, Vec<i64>)> {
     let mut names = HashSet::new();
-    let mixes: Vec<(String, Vec<i64>)> = plan
-        .mixes
-        .into_iter()
+    plan.into_iter()
         .filter_map(|m| {
             let base = m.name.trim();
             let name = if base.to_lowercase().starts_with("mix ") {
@@ -324,8 +618,15 @@ async fn analyze_catalog(
             (!base.is_empty() && ids.len() >= 3 && names.insert(name.to_lowercase()))
                 .then_some((name, ids))
         })
-        .take(MAX_MIXES)
-        .collect();
+        .take(max)
+        .collect()
+}
+
+async fn analyze_catalog(s: &AppState, cred: &Cred) -> anyhow::Result<String> {
+    let (known, catalog) = catalog(s).await?;
+    let text = complete(s.cfg.ai_base_url.as_deref(), cred, PROMPT, &catalog).await?;
+    let plan: Plan = parse_json(&text)?;
+    let mixes = valid_mixes(plan.mixes, &known, MAX_MIXES);
     anyhow::ensure!(!mixes.is_empty(), "AI tidak menghasilkan mix yang valid");
 
     let mut tx = s.db.begin().await?;
@@ -364,11 +665,11 @@ async fn analyze_catalog(
 /// Satu permintaan ke provider; mengembalikan teks jawaban AI.
 async fn complete(
     base: Option<&str>,
-    provider: &str,
-    key: &str,
-    model: &str,
-    catalog: &str,
+    cred: &Cred,
+    system: &str,
+    user: &str,
 ) -> anyhow::Result<String> {
+    let (provider, key, model) = (cred.provider.as_str(), &cred.key, &cred.model);
     let host = base
         .unwrap_or(match provider {
             "deepseek" => "https://api.deepseek.com",
@@ -377,7 +678,6 @@ async fn complete(
             _ => "https://api.openai.com",
         })
         .trim_end_matches('/');
-    let user = format!("Katalog (id|judul|artis|album|genre):\n{catalog}");
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(600))
         .build()?;
@@ -386,7 +686,7 @@ async fn complete(
             let mut body = json!({
                 "model": model,
                 "max_tokens": 16000,
-                "system": PROMPT,
+                "system": system,
                 "messages": [{"role": "user", "content": user}],
             });
             let mut req = http
@@ -405,7 +705,7 @@ async fn complete(
             .post(format!("{host}/v1beta/models/{model}:generateContent"))
             .header("x-goog-api-key", key)
             .json(&json!({
-                "systemInstruction": {"parts": [{"text": PROMPT}]},
+                "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
                 "generationConfig": {"responseMimeType": "application/json"},
             })),
@@ -416,7 +716,7 @@ async fn complete(
             .json(&json!({
                 "model": model,
                 "messages": [
-                    {"role": "system", "content": PROMPT},
+                    {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
                 "response_format": {"type": "json_object"},

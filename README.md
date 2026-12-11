@@ -21,7 +21,9 @@ dan token reset sandi hanya dikirim di respons bila `RESET_TOKEN_IN_RESPONSE=tru
 
 Analisis AI (`ai.rs`): admin mengisi API key DeepSeek/Anthropic/OpenAI/Gemini di tab Pengaturan, memilih
 satu yang aktif, lalu menjalankan analisis. AI membuat mix (per penyanyi beserta band lainnya, genre,
-campuran genre, tema/mood) untuk beranda dan melengkapi genre yang kosong. Key disimpan di tabel `settings`;
+campuran genre, tema/mood) untuk beranda dan melengkapi genre yang kosong. Personalisasi per user: AI membaca riwayat dengar
+user lalu memilih rekomendasi + mix pribadi yang digabung dengan rekomendasi statistik; dipicu admin per
+user atau otomatis sesuai jadwal (server mengecek tiap 10 menit, hanya user yang memutar lagu baru). Key disimpan di tabel `settings`;
 `AI_BASE_URL` (opsional) mengganti host semua provider, mis. untuk gateway.
 
 ## Dev

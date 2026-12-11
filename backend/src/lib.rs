@@ -1,6 +1,7 @@
 //! Beatify API: port Rust dari backend FastAPI (kontrak JSON sama, dipakai flutter_app apa adanya).
 
 mod ai;
+pub use ai::auto_tick as ai_auto_tick;
 pub mod auth;
 mod books;
 mod captcha;
@@ -212,6 +213,9 @@ pub fn app(state: AppState) -> Router {
         .route("/api/admin/settings", put(settings::update))
         .route("/api/admin/ai", get(ai::get).put(ai::update))
         .route("/api/admin/ai/analyze", post(ai::analyze))
+        .route("/api/admin/ai/schedule", put(ai::schedule))
+        .route("/api/admin/ai/users", get(ai::users))
+        .route("/api/admin/ai/users/{id}/analyze", post(ai::analyze_user))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/forgot-password", post(auth::forgot_password))
         .route("/api/auth/reset-password", post(auth::reset_password))

@@ -48,6 +48,13 @@ final aiConfigProvider = FutureProvider.autoDispose<AiConfig>((ref) async {
   return result.fold((failure) => throw failure, (config) => config);
 });
 
+final aiUsersProvider = FutureProvider.autoDispose<List<AiUserStatus>>((
+  ref,
+) async {
+  final result = await ref.read(adminRepositoryProvider).getAiUsers();
+  return result.fold((failure) => throw failure, (users) => users);
+});
+
 /// Pilihan nama artis & album di form edit lagu, dari semua lagu (unik, terurut).
 final songFieldOptionsProvider = Provider.autoDispose
     .family<List<String>, String>((ref, field) {

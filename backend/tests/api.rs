@@ -964,6 +964,13 @@ async fn admin_endpoints_require_admin(db: PgPool) {
         ("GET", "/api/admin/ai", None),
         ("PUT", "/api/admin/ai", Some(json!({"provider": "openai"}))),
         ("POST", "/api/admin/ai/analyze", None),
+        (
+            "PUT",
+            "/api/admin/ai/schedule",
+            Some(json!({"auto_hours": 1})),
+        ),
+        ("GET", "/api/admin/ai/users", None),
+        ("POST", "/api/admin/ai/users/1/analyze", None),
     ] {
         assert_eq!(
             t.call(m, uri, None, body.clone()).await.status,
@@ -3022,5 +3029,293 @@ async fn ai_provider_unreachable(db: PgPool) {
             .unwrap()
             .starts_with("Gagal menghubungi provider AI"),
         "{c}"
+    );
+}
+
+impl T {
+    async fn ai_user(&self, admin: &str, id: i64) -> Value {
+        self.get("/api/admin/ai/users", Some(admin))
+            .await
+            .json()
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"] == id)
+            .unwrap()
+            .clone()
+    }
+
+    /// Analisis personal seorang user lalu tunggu selesai.
+    async fn ai_run_user(&self, admin: &str, id: i64) -> Value {
+        let r = self
+            .call(
+                "POST",
+                &format!("/api/admin/ai/users/{id}/analyze"),
+                Some(admin),
+                None,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+        for _ in 0..200 {
+            let u = self.ai_user(admin, id).await;
+            if u["state"] != "running" {
+                return u;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("analisis AI user tidak selesai");
+    }
+
+    async fn user_id(&self, token: &str) -> i64 {
+        self.get("/api/users/me", Some(token)).await.json()["id"]
+            .as_i64()
+            .unwrap()
+    }
+}
+
+#[sqlx::test]
+async fn ai_personalization_per_user(db: PgPool) {
+    let (mock, url) = Mock::start().await;
+    let t = setup_cfg(db, true, Some(url)).await;
+    let (a, u) = t.admin_and_user().await;
+    let v = t.user("v@test.com", "v", "pass123").await;
+    let (uid, vid) = (t.user_id(&u).await, t.user_id(&v).await);
+    let mut song = vec![];
+    for title in ["S1", "S2", "S3", "S4", "S5"] {
+        song.push(
+            t.upload_song(&a, title, None).await.json()["id"]
+                .as_i64()
+                .unwrap(),
+        );
+    }
+
+    let list = t.get("/api/admin/ai/users", Some(&a)).await.json();
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    let st = t.ai_user(&a, uid).await;
+    assert_eq!(
+        (
+            st["username"].as_str(),
+            st["state"].as_str(),
+            st["plays"].as_i64()
+        ),
+        (Some("user1"), Some("idle"), Some(0))
+    );
+    assert_eq!(st["analyzed_at"], Value::Null);
+
+    let r = t
+        .call("POST", "/api/admin/ai/users/9999/analyze", Some(&a), None)
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::NOT_FOUND, "User not found")
+    );
+    let r = t
+        .call(
+            "POST",
+            &format!("/api/admin/ai/users/{uid}/analyze"),
+            Some(&a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "No active AI provider")
+    );
+    t.ai_put(
+        &a,
+        json!({"provider": "openai", "api_key": "k", "active": true}),
+    )
+    .await;
+
+    // User tanpa riwayat dengar.
+    let st = t.ai_run_user(&a, vid).await;
+    assert_eq!(
+        (st["state"].as_str(), st["message"].as_str()),
+        (Some("error"), Some("User belum punya riwayat dengar"))
+    );
+
+    for _ in 0..2 {
+        t.call(
+            "POST",
+            &format!("/api/songs/{}/play", song[0]),
+            Some(&u),
+            None,
+        )
+        .await;
+    }
+    t.call(
+        "PUT",
+        &format!("/api/songs/{}/like", song[1]),
+        Some(&u),
+        None,
+    )
+    .await;
+    mock.set(
+        &json!({
+            "recommended": [song[0], song[2], song[3], 9999, song[2]],
+            "mixes": [
+                {"name": "Galau Malam", "song_ids": [song[0], song[1], song[2]]},
+                {"name": "Mix Kurang", "song_ids": [song[0]]},
+            ]
+        })
+        .to_string(),
+    );
+    let st = t.ai_run_user(&a, uid).await;
+    assert_eq!(
+        (
+            st["state"].as_str(),
+            st["message"].as_str(),
+            st["plays"].as_i64()
+        ),
+        (
+            Some("done"),
+            Some("1 mix pribadi, 3 lagu rekomendasi"),
+            Some(2)
+        )
+    );
+    assert!(st["analyzed_at"].as_i64().unwrap() > 0);
+    let prompt = mock.last().2["messages"][1]["content"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(prompt.contains(&format!("Sering diputar (id×jumlah): {}×2", song[0])));
+    assert!(prompt.contains(&format!("Disukai: {}", song[1])));
+    assert!(prompt.contains(&format!("Baru diputar: {}", song[0])));
+    assert!(prompt.contains("|S5|Artist|Album|"));
+
+    // Beranda: AI & statistik bergantian (yang sudah diputar dibuang); mix pribadi dulu.
+    let h = t.get("/api/me/home", Some(&u)).await.json();
+    let titles = |sec: &Value| -> Vec<String> {
+        sec["songs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(h["sections"][0]["key"], "for_you");
+    assert_eq!(titles(&h["sections"][0])[0], "S3");
+    assert_eq!(titles(&h["sections"][0])[2], "S4");
+    let first_mix = h["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"].as_str().unwrap().ends_with("_mix"))
+        .unwrap();
+    assert_eq!(
+        (first_mix["key"].as_str(), first_mix["title"].as_str()),
+        (Some("personal_mix"), Some("Mix Galau Malam"))
+    );
+    assert_eq!(titles(first_mix), ["S1", "S2", "S3"]);
+    // User lain tidak melihat hasil personal user ini.
+    let hv = t.get("/api/me/home", Some(&v)).await.json();
+    assert!(!hv.to_string().contains("Mix Galau Malam"));
+
+    // Hasil kosong ditolak; hasil lama tetap.
+    mock.set(r#"{"recommended": [9999], "mixes": []}"#);
+    let st = t.ai_run_user(&a, uid).await;
+    assert_eq!(
+        st["message"],
+        "AI tidak menghasilkan rekomendasi yang valid"
+    );
+    assert!(
+        t.get("/api/me/home", Some(&u))
+            .await
+            .json()
+            .to_string()
+            .contains("Mix Galau Malam")
+    );
+
+    // Satu analisis per user sekaligus; "running" basi dilaporkan error.
+    sqlx::query("UPDATE user_ai SET state = 'running', started_at = $2 WHERE user_id = $1")
+        .bind(uid)
+        .bind(i64::MAX / 2)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t
+        .call(
+            "POST",
+            &format!("/api/admin/ai/users/{uid}/analyze"),
+            Some(&a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::CONFLICT, "Analysis already running")
+    );
+    sqlx::query("UPDATE user_ai SET started_at = 0 WHERE user_id = $1")
+        .bind(uid)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let st = t.ai_user(&a, uid).await;
+    assert_eq!(
+        (st["state"].as_str(), st["message"].as_str()),
+        (
+            Some("error"),
+            Some("Analisis terhenti sebelum selesai; jalankan lagi.")
+        )
+    );
+
+    // Jadwal otomatis.
+    for bad in [-1, 721] {
+        let r = t
+            .call(
+                "PUT",
+                "/api/admin/ai/schedule",
+                Some(&a),
+                Some(json!({"auto_hours": bad})),
+            )
+            .await;
+        assert_eq!(
+            (r.status, r.detail().as_str()),
+            (
+                StatusCode::BAD_REQUEST,
+                "auto_hours must be between 0 and 720"
+            )
+        );
+    }
+    assert_eq!(beatify::ai_auto_tick(&t.state).await.unwrap(), 0, "mati");
+    let r = t
+        .call(
+            "PUT",
+            "/api/admin/ai/schedule",
+            Some(&a),
+            Some(json!({"auto_hours": 6})),
+        )
+        .await;
+    assert_eq!(r.json()["auto_hours"], 6);
+    assert_eq!(
+        t.get("/api/admin/ai", Some(&a)).await.json()["auto_hours"],
+        6
+    );
+    // u: punya putaran setelah analisis terakhir (analyzed_at direset) & lama tidak dicoba.
+    // v: tidak pernah memutar lagu → dilewati.
+    sqlx::query("UPDATE user_ai SET analyzed_at = 0 WHERE user_id = $1")
+        .bind(uid)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    mock.set(&json!({"recommended": [song[4]]}).to_string());
+    assert_eq!(beatify::ai_auto_tick(&t.state).await.unwrap(), 1);
+    let st = t.ai_user(&a, uid).await;
+    assert_eq!(st["message"], "0 mix pribadi, 1 lagu rekomendasi");
+    assert_eq!(
+        beatify::ai_auto_tick(&t.state).await.unwrap(),
+        0,
+        "baru saja dicoba"
+    );
+    t.ai_put(&a, json!({"provider": "openai", "active": false}))
+        .await;
+    sqlx::query("UPDATE user_ai SET started_at = 0, analyzed_at = 0")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        beatify::ai_auto_tick(&t.state).await.unwrap(),
+        0,
+        "tanpa provider aktif"
     );
 }
