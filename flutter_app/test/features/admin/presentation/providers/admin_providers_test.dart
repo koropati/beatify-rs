@@ -2,6 +2,7 @@ import 'package:dartz/dartz.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:flutter_app/features/admin/domain/entities/ai_config_entity.dart';
 import 'package:flutter_app/features/admin/presentation/providers/admin_providers.dart';
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart';
 import 'package:flutter_app/features/auth/presentation/providers/auth_providers.dart';
@@ -129,4 +130,61 @@ void main() {
       expect(container.read(adminRepositoryProvider), isNotNull);
     });
   });
+
+  group('aiConfigProvider', () {
+    test('returns config on success', () async {
+      when(mockRepo.getAiConfig()).thenAnswer(
+        (_) async =>
+            const Right(AiConfig(status: 'done', providers: [], mixes: [])),
+      );
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect((await container.read(aiConfigProvider.future)).status, 'done');
+    });
+    test('throws on failure', () async {
+      when(
+        mockRepo.getAiConfig(),
+      ).thenAnswer((_) async => Left(Exception('boom')));
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      expect(
+        () => container.read(aiConfigProvider.future),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
+
+  test(
+    'songFieldOptionsProvider lists unique sorted artists & albums',
+    () async {
+      SongEntity s(String artist, String? album) => SongEntity(
+        id: artist,
+        title: 'T',
+        artist: artist,
+        album: album,
+        duration: 1,
+        uri: 'u',
+        isLocal: false,
+      );
+      when(mockRepo.getAllSongs()).thenAnswer(
+        (_) async => Right([
+          s('Tulus', 'Monokrom'),
+          s('hindia', ' '),
+          s(' Hindia', null),
+          s('.Feast', 'monokrom'),
+        ]),
+      );
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(
+        songFieldOptionsProvider('artist'),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+      expect(sub.read(), isEmpty, reason: 'lagu belum dimuat');
+      await container.read(allSongsAdminProvider.future);
+      expect(sub.read(), ['.Feast', 'hindia', 'Tulus']);
+      expect(container.read(songFieldOptionsProvider('album')), ['Monokrom']);
+    },
+  );
 }

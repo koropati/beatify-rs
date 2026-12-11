@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
+import '../entities/ai_config_entity.dart';
 
 abstract class AdminRepository {
   Future<Either<Exception, List<UserEntity>>> getAllUsers();
@@ -35,4 +36,12 @@ abstract class AdminRepository {
     String? genre,
   });
   Future<Either<Exception, void>> deleteSong(int songId);
+  Future<Either<Exception, AiConfig>> getAiConfig();
+  Future<Either<Exception, AiConfig>> updateAi(
+    String provider, {
+    String? apiKey,
+    String? model,
+    bool? active,
+  });
+  Future<Either<Exception, AiConfig>> runAiAnalysis();
 }

@@ -22,4 +22,10 @@ class SongEntity {
     this.coverImagePath,
     required this.isLocal,
   });
+
+  /// Genre lagu; server menyimpan beberapa genre dipisah koma ("Indie, Pop").
+  List<String> get genres => [
+    for (final g in (genre ?? '').split(','))
+      if (g.trim().isNotEmpty) g.trim(),
+  ];
 }

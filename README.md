@@ -19,6 +19,11 @@ Beda dari versi Python: cover lagu juga dikonversi ke WebP, URL media di playlis
 `PUBLIC_BASE_URL` (bukan hardcode), streaming mendukung HTTP Range (seek), login menahan timing attack,
 dan token reset sandi hanya dikirim di respons bila `RESET_TOKEN_IN_RESPONSE=true` (mode demo).
 
+Analisis AI (`ai.rs`): admin mengisi API key DeepSeek/Anthropic/OpenAI/Gemini di tab Pengaturan, memilih
+satu yang aktif, lalu menjalankan analisis. AI membuat mix (per penyanyi beserta band lainnya, genre,
+campuran genre, tema/mood) untuk beranda dan melengkapi genre yang kosong. Key disimpan di tabel `settings`;
+`AI_BASE_URL` (opsional) mengganti host semua provider, mis. untuk gateway.
+
 ## Dev
 
 ```sh

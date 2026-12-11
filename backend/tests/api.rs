@@ -38,12 +38,17 @@ impl Res {
 }
 
 async fn setup_with(db: PgPool, demo_reset: bool) -> T {
+    setup_cfg(db, demo_reset, None).await
+}
+
+async fn setup_cfg(db: PgPool, demo_reset: bool, ai_base_url: Option<String>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let cfg = Config {
         secret: SECRET.into(),
         base_url: BASE.into(),
         media_dir: dir.path().join("media"),
         reset_token_in_response: demo_reset,
+        ai_base_url,
     };
     // Sebagian besar test mendaftarkan beberapa user: buka pendaftaran
     // (default tertutup; perilaku tertutup diuji di registration_closed_by_default).
@@ -956,6 +961,9 @@ async fn admin_endpoints_require_admin(db: PgPool) {
         ("GET", "/api/admin/songs", None),
         ("PUT", "/api/admin/songs/1", Some(json!({}))),
         ("DELETE", "/api/admin/songs/1", None),
+        ("GET", "/api/admin/ai", None),
+        ("PUT", "/api/admin/ai", Some(json!({"provider": "openai"}))),
+        ("POST", "/api/admin/ai/analyze", None),
     ] {
         assert_eq!(
             t.call(m, uri, None, body.clone()).await.status,
@@ -1952,8 +1960,11 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
     // User baru tanpa riwayat & belum ada putaran sama sekali: rekomendasi = terbaru dulu.
     let h = t.get("/api/me/home", Some(&u3)).await.json();
     assert_eq!(h["stats"]["total_plays"], 0);
-    assert_eq!(h["sections"].as_array().unwrap().len(), 1);
+    assert_eq!(h["sections"].as_array().unwrap().len(), 2);
     assert_eq!(h["sections"][0]["key"], "for_you");
+    // Lintas artis: maksimal 2 lagu per artis.
+    assert_eq!(h["sections"][1]["title"], "Mix Lintas Artis");
+    assert_eq!(h["sections"][1]["songs"].as_array().unwrap().len(), 5);
     assert_eq!(h["sections"][0]["songs"][0]["title"], "C1");
     let names = |v: &Value| -> Vec<String> {
         v.as_array()
@@ -2020,6 +2031,9 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
             "artist_mix",
             "artist_mix",
             "genre_mix",
+            "genre_mix",
+            "blend_mix",
+            "cross_mix",
             "trending"
         ]
     );
@@ -2062,7 +2076,11 @@ async fn home_feed_recommends_by_similar_listeners(db: PgPool) {
     assert_eq!(titles(4), ["B1", "B2"]);
     assert_eq!(h["sections"][5]["title"], "Mix Pop");
     assert_eq!(titles(5), ["A2", "A1"]);
-    assert_eq!(titles(6), ["A1", "A2", "B1", "C1"]);
+    assert_eq!(h["sections"][6]["title"], "Mix Rock");
+    assert_eq!(h["sections"][7]["title"], "Mix Pop & Rock");
+    assert_eq!(titles(7), ["A2", "B1", "A1"]);
+    assert_eq!(h["sections"][8]["title"], "Mix Lintas Artis");
+    assert_eq!(titles(9), ["A1", "A2", "B1", "C1"]);
 
     // User baru kini mendapat lagu populer dulu.
     let h = t.get("/api/me/home", Some(&u3)).await.json();
@@ -2506,4 +2524,503 @@ async fn book_delete_by_owner_or_admin(db: PgPool) {
         .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(t.get("/api/books", None).await.json(), json!([]));
+}
+
+// ---------- Multi-genre ----------
+
+#[sqlx::test]
+async fn songs_can_have_multiple_genres(db: PgPool) {
+    let t = setup(db).await;
+    let (a, u) = t.admin_and_user().await;
+    let mp3 = mp3_bytes(200);
+    let mut ids = vec![];
+    for (title, genre) in [("S1", " Indie, Pop ,indie,, "), ("S2", "Pop")] {
+        let r = t
+            .multipart(
+                "/api/songs/upload",
+                Some(&a),
+                &[
+                    Part::text("title", title),
+                    Part::text("artist", "A"),
+                    Part::text("genre", genre),
+                    Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+                ],
+            )
+            .await;
+        ids.push(r.json()["id"].as_i64().unwrap());
+    }
+    let all = t.get("/api/songs", None).await.json();
+    assert_eq!(all[0]["genre"], "Indie, Pop", "di-trim, duplikat dibuang");
+    assert_eq!(
+        t.get("/api/genres", None).await.json(),
+        json!(["Indie", "Pop"])
+    );
+
+    // Statistik & mix menghitung setiap genre lagu.
+    t.call(
+        "POST",
+        &format!("/api/songs/{}/play", ids[0]),
+        Some(&u),
+        None,
+    )
+    .await;
+    let h = t.get("/api/me/home", Some(&u)).await.json();
+    assert_eq!(
+        h["stats"]["top_genres"],
+        json!([{"name": "Indie", "plays": 1}, {"name": "Pop", "plays": 1}])
+    );
+    let titles: Vec<&str> = h["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap())
+        .collect();
+    assert!(titles.contains(&"Mix Indie & Pop"), "{titles:?}");
+
+    // Admin mengganti genre (beberapa sekaligus) dan menghapusnya dengan "".
+    let url = format!("/api/admin/songs/{}", ids[1]);
+    let r = t
+        .call("PUT", &url, Some(&a), Some(json!({"genre": "Rock,  Jazz"})))
+        .await;
+    assert_eq!(r.json()["genre"], "Rock, Jazz");
+    let r = t
+        .call("PUT", &url, Some(&a), Some(json!({"title": "S2b"})))
+        .await;
+    assert_eq!(r.json()["genre"], "Rock, Jazz", "genre tidak ikut berubah");
+    let r = t
+        .call("PUT", &url, Some(&a), Some(json!({"genre": " "})))
+        .await;
+    assert_eq!(r.json()["genre"], Value::Null);
+}
+
+// ---------- AI: pengaturan provider & analisis ----------
+
+/// Provider AI tiruan untuk keempat format API. Perilaku ditentukan API key:
+/// "bad" → 401, "html" → bukan JSON, "refuse" → ditolak, "empty" → tanpa teks,
+/// selain itu → teks [Mock::reply] dalam format provider tersebut.
+#[derive(Clone, Default)]
+struct Mock {
+    reply: Arc<std::sync::Mutex<String>>,
+    requests: Arc<std::sync::Mutex<Vec<(String, axum::http::HeaderMap, Value)>>>,
+}
+
+impl Mock {
+    async fn start() -> (Self, String) {
+        use axum::{
+            extract::{Request as Req, State as St},
+            response::IntoResponse,
+        };
+        async fn handle(St(m): St<Mock>, req: Req) -> axum::response::Response {
+            let path = req.uri().path().to_string();
+            let headers = req.headers().clone();
+            let bytes = req.into_body().collect().await.unwrap().to_bytes();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            m.requests
+                .lock()
+                .unwrap()
+                .push((path.clone(), headers.clone(), body));
+            let h = |k: &str| headers.get(k).map(|v| v.to_str().unwrap().to_string());
+            let key = h("x-api-key")
+                .or(h("x-goog-api-key"))
+                .or(h("authorization").map(|v| v.trim_start_matches("Bearer ").to_string()))
+                .unwrap();
+            let text = m.reply.lock().unwrap().clone();
+            match key.as_str() {
+                "bad" => (
+                    StatusCode::UNAUTHORIZED,
+                    axum::Json(json!({"error": {"message": "invalid key"}})),
+                )
+                    .into_response(),
+                "html" => (StatusCode::BAD_GATEWAY, "<html>oops</html>").into_response(),
+                "refuse" => axum::Json(json!({"stop_reason": "refusal", "content": []}))
+                    .into_response(),
+                "empty" => axum::Json(json!({})).into_response(),
+                _ if path.starts_with("/v1/messages") => axum::Json(json!({
+                    "stop_reason": "end_turn",
+                    "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": text}],
+                }))
+                .into_response(),
+                _ if path.starts_with("/v1beta/") => axum::Json(json!({
+                    "candidates": [{"content": {"parts": [{"text": text}]}}],
+                }))
+                .into_response(),
+                _ => axum::Json(json!({"choices": [{"message": {"content": text}}]}))
+                    .into_response(),
+            }
+        }
+        let m = Mock::default();
+        let app = Router::new().fallback(handle).with_state(m.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (m, url)
+    }
+
+    fn set(&self, reply: &str) {
+        *self.reply.lock().unwrap() = reply.to_string();
+    }
+
+    fn last(&self) -> (String, axum::http::HeaderMap, Value) {
+        self.requests.lock().unwrap().last().unwrap().clone()
+    }
+}
+
+impl T {
+    async fn ai_put(&self, admin: &str, body: Value) -> Res {
+        self.call("PUT", "/api/admin/ai", Some(admin), Some(body))
+            .await
+    }
+
+    /// Jalankan analisis lalu tunggu selesai; mengembalikan konfigurasi akhir.
+    async fn ai_run(&self, admin: &str) -> Value {
+        let r = self
+            .call("POST", "/api/admin/ai/analyze", Some(admin), None)
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+        for _ in 0..200 {
+            let c = self.get("/api/admin/ai", Some(admin)).await.json();
+            if c["status"] != "running" {
+                return c;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("analisis AI tidak selesai");
+    }
+}
+
+#[sqlx::test]
+async fn ai_settings_and_catalog_analysis(db: PgPool) {
+    let (mock, url) = Mock::start().await;
+    let t = setup_cfg(db, true, Some(url)).await;
+    let (a, u) = t.admin_and_user().await;
+
+    let c = t.get("/api/admin/ai", Some(&a)).await.json();
+    assert_eq!(
+        (
+            c["active"].clone(),
+            c["status"].as_str(),
+            c["mixes"].clone()
+        ),
+        (Value::Null, Some("idle"), json!([]))
+    );
+    let ids: Vec<&str> = c["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["deepseek", "anthropic", "openai", "gemini"]);
+    assert_eq!(c["providers"][1]["model"], "claude-opus-5-5");
+    assert_eq!(c["providers"][1]["has_key"], false);
+
+    // Validasi.
+    let r = t
+        .call("POST", "/api/admin/ai/analyze", Some(&a), None)
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "No active AI provider")
+    );
+    let r = t.ai_put(&a, json!({"provider": "grok"})).await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "Unknown AI provider")
+    );
+    let r = t
+        .ai_put(&a, json!({"provider": "openai", "active": true}))
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::BAD_REQUEST, "API key is required")
+    );
+
+    // Simpan key + aktifkan; key tidak pernah dikirim balik utuh.
+    let r = t
+        .ai_put(
+            &a,
+            json!({"provider": "openai", "api_key": " sk-test-1234 ", "model": "gpt-x", "active": true}),
+        )
+        .await
+        .json();
+    assert_eq!(r["active"], "openai");
+    let openai = &r["providers"][2];
+    assert_eq!(
+        (
+            openai["has_key"].clone(),
+            openai["key_hint"].clone(),
+            openai["model"].clone()
+        ),
+        (json!(true), json!("…1234"), json!("gpt-x"))
+    );
+    assert!(!r.to_string().contains("sk-test"));
+    let r = t
+        .ai_put(&a, json!({"provider": "openai", "model": ""}))
+        .await
+        .json();
+    assert_eq!(
+        r["providers"][2]["model"], "gpt-5-mini",
+        "kosong = model default"
+    );
+
+    // Belum ada lagu.
+    let c = t.ai_run(&a).await;
+    assert_eq!(
+        (c["status"].as_str(), c["message"].as_str()),
+        (Some("error"), Some("Belum ada lagu untuk dianalisis"))
+    );
+
+    let mp3 = mp3_bytes(200);
+    let mut song = HashMap::new();
+    for (title, artist, genre) in [
+        ("Secukupnya", "Hindia", "Indie"),
+        ("Tarot", ".Feast", "Rock"),
+        ("Hati-Hati di Jalan", "Tulus", "Pop"),
+        ("Gajah", "Tulus", ""),
+        ("Ribuan Memori", "Lomba Sihir", ""),
+    ] {
+        let r = t
+            .multipart(
+                "/api/songs/upload",
+                Some(&a),
+                &[
+                    Part::text("title", title),
+                    Part::text("artist", artist),
+                    Part::text("genre", genre),
+                    Part::file("audio_file", "s.mp3", "audio/mpeg", &mp3),
+                ],
+            )
+            .await;
+        song.insert(title, r.json()["id"].as_i64().unwrap());
+    }
+    let id = |t: &str| song[t];
+    let plan = json!({
+        "mixes": [
+            // Nama tanpa awalan "Mix " dilengkapi; id asing & duplikat dibuang.
+            {"name": "Baskara Putra", "song_ids": [id("Secukupnya"), id("Tarot"), id("Ribuan Memori"), id("Tarot"), 9999]},
+            {"name": "mix baskara putra", "song_ids": [id("Secukupnya"), id("Tarot"), id("Gajah")]},
+            {"name": "Mix Lagu Cinta", "song_ids": [id("Hati-Hati di Jalan"), id("Gajah"), id("Secukupnya")]},
+            {"name": "Mix Kurang", "song_ids": [id("Gajah"), 9999]},
+            {"name": "  ", "song_ids": [id("Secukupnya"), id("Tarot"), id("Gajah")]},
+            {"name": "Mix Pop", "song_ids": [id("Hati-Hati di Jalan"), id("Gajah"), id("Tarot")]},
+        ],
+        "genres": {
+            id("Gajah").to_string(): ["Pop", "pop", "Ballad"],
+            id("Tarot").to_string(): ["Metal"],
+            "abc": ["Jazz"],
+            id("Ribuan Memori").to_string(): [],
+        }
+    });
+    mock.set(&format!("Berikut hasilnya:\n```json\n{plan}\n```"));
+    let c = t.ai_run(&a).await;
+    assert_eq!(
+        (c["status"].as_str(), c["message"].as_str()),
+        (Some("done"), Some("3 mix dibuat, 1 lagu mendapat genre"))
+    );
+    assert_eq!(
+        c["mixes"],
+        json!([
+            {"name": "Mix Baskara Putra", "song_count": 3},
+            {"name": "Mix Lagu Cinta", "song_count": 3},
+            {"name": "Mix Pop", "song_count": 3},
+        ])
+    );
+    let (path, headers, body) = mock.last();
+    assert_eq!(path, "/v1/chat/completions");
+    assert_eq!(headers["authorization"], "Bearer sk-test-1234");
+    assert_eq!(body["model"], "gpt-5-mini");
+    assert!(
+        body["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("|Tarot|.Feast||Rock")
+    );
+    // Genre kosong diisi AI; genre isian admin (Tarot) tidak ditimpa.
+    let songs = t.get("/api/songs", None).await.json();
+    assert_eq!(songs[3]["genre"], "Pop, Ballad");
+    assert_eq!(songs[1]["genre"], "Rock");
+
+    // Beranda: mix AI paling cocok dulu; "Mix Pop" AI kalah dari mix genre favorit.
+    for title in ["Hati-Hati di Jalan", "Gajah"] {
+        t.call(
+            "POST",
+            &format!("/api/songs/{}/play", id(title)),
+            Some(&u),
+            None,
+        )
+        .await;
+    }
+    let h = t.get("/api/me/home", Some(&u)).await.json();
+    let mixes: Vec<(&str, &str)> = h["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["key"].as_str().unwrap().ends_with("_mix"))
+        .map(|s| (s["key"].as_str().unwrap(), s["title"].as_str().unwrap()))
+        .collect();
+    let ai: Vec<&str> = mixes
+        .iter()
+        .filter(|m| m.0 == "ai_mix")
+        .map(|m| m.1)
+        .collect();
+    assert_eq!(ai, ["Mix Lagu Cinta", "Mix Baskara Putra"]);
+    assert!(mixes.contains(&("genre_mix", "Mix Pop")));
+
+    // Satu analisis sekaligus; status "running" yang basi dianggap gagal.
+    sqlx::query("UPDATE settings SET value = 'running' WHERE key = 'ai_state'")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t
+        .call("POST", "/api/admin/ai/analyze", Some(&a), None)
+        .await;
+    assert_eq!(
+        (r.status, r.detail().as_str()),
+        (StatusCode::CONFLICT, "Analysis already running")
+    );
+    sqlx::query("UPDATE settings SET value = '0' WHERE key = 'ai_started'")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let c = t.get("/api/admin/ai", Some(&a)).await.json();
+    assert_eq!(
+        (c["status"].as_str(), c["message"].as_str()),
+        (
+            Some("error"),
+            Some("Analisis terhenti sebelum selesai; jalankan lagi.")
+        )
+    );
+
+    // Kegagalan dari AI/provider dilaporkan ke admin; mix lama tetap.
+    let fails = [
+        (
+            "openai",
+            "bad",
+            "Provider AI menolak (401 Unauthorized): invalid key",
+        ),
+        ("openai", "html", "Respons provider AI tidak bisa dibaca"),
+        ("anthropic", "refuse", "AI menolak permintaan analisis"),
+        ("gemini", "empty", "Respons AI tidak berisi teks"),
+    ];
+    for (provider, key, msg) in fails {
+        t.ai_put(
+            &a,
+            json!({"provider": provider, "api_key": key, "active": true}),
+        )
+        .await;
+        let c = t.ai_run(&a).await;
+        assert_eq!(c["status"], "error");
+        assert!(c["message"].as_str().unwrap().starts_with(msg), "{c}");
+        assert_eq!(c["mixes"].as_array().unwrap().len(), 3);
+    }
+    t.ai_put(
+        &a,
+        json!({"provider": "deepseek", "api_key": "k", "active": true}),
+    )
+    .await;
+    mock.set("maaf, tidak bisa");
+    let c = t.ai_run(&a).await;
+    assert!(
+        c["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Respons AI bukan JSON yang valid")
+    );
+    mock.set(r#"{"mixes": [{"name": "Mix Kosong", "song_ids": []}]}"#);
+    assert_eq!(
+        t.ai_run(&a).await["message"],
+        "AI tidak menghasilkan mix yang valid"
+    );
+
+    // Format tiap provider.
+    let one = json!({"mixes": [{"name": "Mix Indie", "song_ids": [id("Secukupnya"), id("Tarot"), id("Gajah")]}]});
+    mock.set(&one.to_string());
+    assert_eq!(
+        t.ai_run(&a).await["mixes"],
+        json!([{"name": "Mix Indie", "song_count": 3}])
+    );
+    assert_eq!(mock.last().0, "/v1/chat/completions");
+
+    t.ai_put(
+        &a,
+        json!({"provider": "gemini", "api_key": "g-key", "active": true}),
+    )
+    .await;
+    assert_eq!(t.ai_run(&a).await["status"], "done");
+    let (path, headers, body) = mock.last();
+    assert_eq!(path, "/v1beta/models/gemini-2.5-flash:generateContent");
+    assert_eq!(headers["x-goog-api-key"], "g-key");
+    assert_eq!(
+        body["generationConfig"]["responseMimeType"],
+        "application/json"
+    );
+
+    t.ai_put(
+        &a,
+        json!({"provider": "anthropic", "api_key": "a-key", "active": true}),
+    )
+    .await;
+    assert_eq!(t.ai_run(&a).await["status"], "done");
+    let (path, headers, body) = mock.last();
+    assert_eq!(path, "/v1/messages");
+    assert_eq!(
+        (
+            headers["x-api-key"].to_str().unwrap(),
+            headers["anthropic-version"].to_str().unwrap()
+        ),
+        ("a-key", "2023-06-01")
+    );
+    assert_eq!(headers["anthropic-beta"], "server-side-fallback-2026-07-01");
+    assert_eq!(
+        (body["model"].as_str(), body["fallbacks"].as_str()),
+        (Some("claude-opus-5-5"), Some("default"))
+    );
+    // Model pilihan admin: tanpa fitur khusus model default.
+    t.ai_put(
+        &a,
+        json!({"provider": "anthropic", "model": "claude-haiku-4-5"}),
+    )
+    .await;
+    assert_eq!(t.ai_run(&a).await["status"], "done");
+    let (_, headers, body) = mock.last();
+    assert!(headers.get("anthropic-beta").is_none() && body.get("fallbacks").is_none());
+    assert_eq!(body["model"], "claude-haiku-4-5");
+
+    // Nonaktifkan: lewat active=false, atau dengan menghapus key provider aktif.
+    let r = t
+        .ai_put(&a, json!({"provider": "anthropic", "active": false}))
+        .await
+        .json();
+    assert_eq!(r["active"], Value::Null);
+    t.ai_put(&a, json!({"provider": "gemini", "active": true}))
+        .await;
+    t.ai_put(&a, json!({"provider": "openai", "api_key": ""}))
+        .await;
+    let r = t
+        .ai_put(&a, json!({"provider": "gemini", "api_key": ""}))
+        .await
+        .json();
+    assert_eq!(
+        (r["active"].clone(), r["providers"][3]["has_key"].clone()),
+        (Value::Null, json!(false))
+    );
+}
+
+#[sqlx::test]
+async fn ai_provider_unreachable(db: PgPool) {
+    let t = setup_cfg(db, true, Some("http://127.0.0.1:1".into())).await;
+    let a = t.admin().await;
+    t.upload_song(&a, "S", None).await;
+    t.ai_put(
+        &a,
+        json!({"provider": "deepseek", "api_key": "k", "active": true}),
+    )
+    .await;
+    let c = t.ai_run(&a).await;
+    assert!(
+        c["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Gagal menghubungi provider AI"),
+        "{c}"
+    );
 }

@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
+import '../../domain/entities/ai_config_entity.dart';
 import '../../domain/repositories/admin_repository.dart';
 import '../datasources/admin_remote_data_source.dart';
 
@@ -143,6 +144,45 @@ class AdminRepositoryImpl implements AdminRepository {
     try {
       await remoteDataSource.deleteSong(songId);
       return const Right(null);
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, AiConfig>> getAiConfig() async {
+    try {
+      return Right(await remoteDataSource.getAiConfig());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, AiConfig>> updateAi(
+    String provider, {
+    String? apiKey,
+    String? model,
+    bool? active,
+  }) async {
+    try {
+      return Right(
+        await remoteDataSource.updateAi(
+          provider,
+          apiKey: apiKey,
+          model: model,
+          active: active,
+        ),
+      );
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, AiConfig>> runAiAnalysis() async {
+    try {
+      return Right(await remoteDataSource.runAiAnalysis());
     } catch (e) {
       return Left(Exception(e.toString()));
     }

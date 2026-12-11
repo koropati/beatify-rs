@@ -4,6 +4,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
 import '../../data/datasources/admin_remote_data_source.dart';
+import '../../domain/entities/ai_config_entity.dart';
 import '../../data/repositories/admin_repository_impl.dart';
 
 final adminRemoteDataSourceProvider = Provider<AdminRemoteDataSource>((ref) {
@@ -41,3 +42,22 @@ final allSongsAdminProvider = FutureProvider.autoDispose<List<SongEntity>>((
   final result = await ref.read(adminRepositoryProvider).getAllSongs();
   return result.fold((failure) => throw failure, (songs) => songs);
 });
+
+final aiConfigProvider = FutureProvider.autoDispose<AiConfig>((ref) async {
+  final result = await ref.read(adminRepositoryProvider).getAiConfig();
+  return result.fold((failure) => throw failure, (config) => config);
+});
+
+/// Pilihan nama artis & album di form edit lagu, dari semua lagu (unik, terurut).
+final songFieldOptionsProvider = Provider.autoDispose
+    .family<List<String>, String>((ref, field) {
+      final songs = ref.watch(allSongsAdminProvider).valueOrNull ?? const [];
+      final seen = <String>{};
+      final out = <String>[
+        for (final s in songs)
+          if ((field == 'album' ? s.album : s.artist)?.trim() case final v?
+              when v.isNotEmpty && seen.add(v.toLowerCase()))
+            v,
+      ];
+      return out..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    });

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:flutter_app/features/admin/data/repositories/admin_repository_impl.dart';
+import 'package:flutter_app/features/admin/domain/entities/ai_config_entity.dart';
 import 'package:flutter_app/features/auth/domain/entities/user_entity.dart';
 import 'package:flutter_app/features/music_player/domain/entities/song_entity.dart';
 import '../../../../mocks.mocks.dart';
@@ -224,6 +225,43 @@ void main() {
     test('Left on error', () async {
       when(mockRemote.deleteSong(any)).thenThrow(Exception('x'));
       expect((await repo.deleteSong(1)).isLeft(), true);
+    });
+  });
+
+  group('AI', () {
+    const config = AiConfig(status: 'idle', providers: [], mixes: []);
+    test('Right on success', () async {
+      when(mockRemote.getAiConfig()).thenAnswer((_) async => config);
+      when(
+        mockRemote.updateAi('openai', apiKey: 'k', model: 'm', active: true),
+      ).thenAnswer((_) async => config);
+      when(mockRemote.runAiAnalysis()).thenAnswer((_) async => config);
+      expect((await repo.getAiConfig()).isRight(), true);
+      expect(
+        (await repo.updateAi(
+          'openai',
+          apiKey: 'k',
+          model: 'm',
+          active: true,
+        )).isRight(),
+        true,
+      );
+      expect((await repo.runAiAnalysis()).isRight(), true);
+    });
+    test('Left on error', () async {
+      when(mockRemote.getAiConfig()).thenThrow(Exception('x'));
+      when(
+        mockRemote.updateAi(
+          any,
+          apiKey: anyNamed('apiKey'),
+          model: anyNamed('model'),
+          active: anyNamed('active'),
+        ),
+      ).thenThrow(Exception('x'));
+      when(mockRemote.runAiAnalysis()).thenThrow(Exception('x'));
+      expect((await repo.getAiConfig()).isLeft(), true);
+      expect((await repo.updateAi('openai')).isLeft(), true);
+      expect((await repo.runAiAnalysis()).isLeft(), true);
     });
   });
 }

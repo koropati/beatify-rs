@@ -4,6 +4,7 @@ import '../../../auth/data/datasources/auth_remote_data_source.dart'
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/data/models/song_model.dart';
+import '../../domain/entities/ai_config_entity.dart';
 
 abstract class AdminRemoteDataSource {
   Future<List<UserEntity>> getAllUsers();
@@ -38,6 +39,18 @@ abstract class AdminRemoteDataSource {
     String? genre,
   });
   Future<void> deleteSong(int songId);
+  Future<AiConfig> getAiConfig();
+
+  /// [apiKey]/[model] kosong = hapus/kembali ke default; null = tidak diubah.
+  Future<AiConfig> updateAi(
+    String provider, {
+    String? apiKey,
+    String? model,
+    bool? active,
+  });
+
+  /// Mulai analisis di server (berjalan di latar belakang).
+  Future<AiConfig> runAiAnalysis();
 }
 
 class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
@@ -217,6 +230,51 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
       throw Exception("Failed to delete song");
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error deleting song");
+    }
+  }
+
+  @override
+  Future<AiConfig> getAiConfig() async {
+    try {
+      final response = await dio.get('/admin/ai');
+      return AiConfig.fromJson(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data['detail'] ?? "Error loading AI settings",
+      );
+    }
+  }
+
+  @override
+  Future<AiConfig> updateAi(
+    String provider, {
+    String? apiKey,
+    String? model,
+    bool? active,
+  }) async {
+    try {
+      final response = await dio.put(
+        '/admin/ai',
+        data: {
+          'provider': provider,
+          'api_key': ?apiKey,
+          'model': ?model,
+          'active': ?active,
+        },
+      );
+      return AiConfig.fromJson(response.data);
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error saving AI settings");
+    }
+  }
+
+  @override
+  Future<AiConfig> runAiAnalysis() async {
+    try {
+      final response = await dio.post('/admin/ai/analyze');
+      return AiConfig.fromJson(response.data);
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error starting analysis");
     }
   }
 }

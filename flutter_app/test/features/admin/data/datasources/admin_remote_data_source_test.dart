@@ -344,4 +344,91 @@ void main() {
       );
     });
   });
+
+  final aiJson = {
+    'active': null,
+    'status': 'idle',
+    'providers': [],
+    'mixes': [],
+  };
+
+  group('getAiConfig', () {
+    test('returns config', () async {
+      when(dio.get('/admin/ai')).thenAnswer((_) async => _resp(200, aiJson));
+      expect((await ds.getAiConfig()).status, 'idle');
+    });
+    test('throws with detail on DioException', () async {
+      when(dio.get('/admin/ai')).thenThrow(_dioErr('nope'));
+      expect(
+        ds.getAiConfig(),
+        throwsA(predicate((e) => '$e'.contains('nope'))),
+      );
+    });
+    test('throws default message without detail', () async {
+      when(dio.get('/admin/ai')).thenThrow(_dioErr());
+      expect(
+        ds.getAiConfig(),
+        throwsA(predicate((e) => '$e'.contains('Error loading AI settings'))),
+      );
+    });
+  });
+
+  group('updateAi', () {
+    test('sends only provided fields', () async {
+      when(
+        dio.put('/admin/ai', data: anyNamed('data')),
+      ).thenAnswer((_) async => _resp(200, {...aiJson, 'active': 'openai'}));
+      final c = await ds.updateAi('openai', apiKey: 'k', active: true);
+      expect(c.active, 'openai');
+      verify(
+        dio.put(
+          '/admin/ai',
+          data: {'provider': 'openai', 'api_key': 'k', 'active': true},
+        ),
+      );
+      await ds.updateAi('openai', model: 'm');
+      verify(dio.put('/admin/ai', data: {'provider': 'openai', 'model': 'm'}));
+    });
+    test('throws with detail on DioException', () async {
+      when(
+        dio.put('/admin/ai', data: anyNamed('data')),
+      ).thenThrow(_dioErr('API key is required'));
+      expect(
+        ds.updateAi('openai', active: true),
+        throwsA(predicate((e) => '$e'.contains('API key is required'))),
+      );
+    });
+    test('throws default message without detail', () async {
+      when(dio.put('/admin/ai', data: anyNamed('data'))).thenThrow(_dioErr());
+      expect(
+        ds.updateAi('openai'),
+        throwsA(predicate((e) => '$e'.contains('Error saving AI settings'))),
+      );
+    });
+  });
+
+  group('runAiAnalysis', () {
+    test('returns config', () async {
+      when(
+        dio.post('/admin/ai/analyze'),
+      ).thenAnswer((_) async => _resp(200, {...aiJson, 'status': 'running'}));
+      expect((await ds.runAiAnalysis()).running, true);
+    });
+    test('throws with detail on DioException', () async {
+      when(
+        dio.post('/admin/ai/analyze'),
+      ).thenThrow(_dioErr('No active AI provider'));
+      expect(
+        ds.runAiAnalysis(),
+        throwsA(predicate((e) => '$e'.contains('No active AI provider'))),
+      );
+    });
+    test('throws default message without detail', () async {
+      when(dio.post('/admin/ai/analyze')).thenThrow(_dioErr());
+      expect(
+        ds.runAiAnalysis(),
+        throwsA(predicate((e) => '$e'.contains('Error starting analysis'))),
+      );
+    });
+  });
 }

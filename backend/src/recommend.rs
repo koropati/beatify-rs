@@ -7,6 +7,10 @@
 //! - popularitas global.
 //!
 //! User baru (belum ada riwayat) otomatis mendapat lagu populer lalu terbaru.
+//!
+//! Mix: per artis & genre favorit, campuran dua genre favorit, lintas artis, lalu
+//! mix hasil analisis AI (lihat `ai.rs`) yang paling cocok dengan selera user.
+//! Judul mix selalu unik.
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,7 +24,7 @@ use crate::{
     ApiResult, AppState, Message,
     auth::{CurrentUser, now},
     message,
-    songs::{AlbumOut, ArtistOut, Song, SongOut, artist_profiles, find_song},
+    songs::{AlbumOut, ArtistOut, Song, SongOut, artist_profiles, find_song, split_genres},
 };
 
 const W_CF: f64 = 0.4;
@@ -28,6 +32,10 @@ const W_CONTENT: f64 = 0.45;
 const W_POP: f64 = 0.15;
 const SECTION_SIZE: usize = 12;
 const WEEK: i64 = 7 * 24 * 3600;
+/// Mix AI yang tampil di beranda per user.
+const AI_MIXES: usize = 8;
+/// Lagu per artis di "Mix Lintas Artis".
+const PER_ARTIST: usize = 2;
 
 pub async fn record_play(
     State(s): State<AppState>,
@@ -93,8 +101,19 @@ fn normalized(m: HashMap<i64, f64>) -> HashMap<i64, f64> {
         .collect()
 }
 
-fn genre_of(s: &Song) -> Option<&str> {
-    s.genre.as_deref().map(str::trim).filter(|g| !g.is_empty())
+fn genres_of(s: &Song) -> impl Iterator<Item = &str> {
+    split_genres(s.genre.as_deref())
+}
+
+/// Gabungkan dua daftar bergantian (a1, b1, a2, b2, ...) tanpa duplikat.
+fn interleave(a: &[&Song], b: &[&Song]) -> Vec<i64> {
+    let mut seen = HashSet::new();
+    (0..a.len().max(b.len()))
+        .flat_map(|i| [a.get(i), b.get(i)])
+        .flatten()
+        .map(|s| s.id)
+        .filter(|id| seen.insert(*id))
+        .collect()
 }
 
 fn trimmed(v: Option<&str>) -> Option<&str> {
@@ -193,7 +212,7 @@ fn recommend(me: i64, counts: &[(i64, i64, i64)], songs: &HashMap<i64, Song>) ->
         .filter_map(|(s, w)| Some((songs.get(s)?, w / total)))
     {
         *artist_aff.entry(&song.artist).or_default() += w;
-        if let Some(g) = genre_of(song) {
+        for g in genres_of(song) {
             *genre_aff.entry(g).or_default() += w;
         }
     }
@@ -203,7 +222,10 @@ fn recommend(me: i64, counts: &[(i64, i64, i64)], songs: &HashMap<i64, Song>) ->
         .filter(|s| !mine.contains_key(&s.id))
         .map(|s| {
             let content = 0.6 * artist_aff.get(s.artist.as_str()).unwrap_or(&0.0)
-                + 0.4 * genre_of(s).and_then(|g| genre_aff.get(g)).unwrap_or(&0.0);
+                + 0.4
+                    * genres_of(s)
+                        .filter_map(|g| genre_aff.get(g))
+                        .fold(0.0_f64, |a, b| a.max(*b));
             let score = W_CF * cf.get(&s.id).unwrap_or(&0.0).min(1.0)
                 + W_CONTENT * content
                 + W_POP * pop.get(&s.id).unwrap_or(&0.0);
@@ -257,7 +279,7 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
         total_plays: mine.iter().map(|(_, c)| c).sum(),
         total_seconds: played().map(|(s, c)| s.duration * c).sum(),
         top_artists: tally(played().map(|(s, c)| (s.artist.as_str(), c))),
-        top_genres: tally(played().filter_map(|(s, c)| genre_of(s).map(|g| (g, c)))),
+        top_genres: tally(played().flat_map(|(s, c)| genres_of(s).map(move |g| (g, c)))),
     };
 
     let out = |ids: &mut dyn Iterator<Item = i64>| -> Vec<SongOut> {
@@ -335,26 +357,100 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
     for fav in stats.top_artists.iter().take(2) {
         let name = fav.name.trim();
         let own = &by_artist[name];
-        let genres: HashSet<&str> = own.iter().filter_map(|s| genre_of(s)).collect();
+        let genres: HashSet<&str> = own.iter().flat_map(|s| genres_of(s)).collect();
         let related = ranked
             .iter()
-            .filter(|s| s.artist.trim() != name && genre_of(s).is_some_and(|g| genres.contains(g)));
+            .filter(|s| s.artist.trim() != name && genres_of(s).any(|g| genres.contains(g)));
         sections.push(Section {
             key: "artist_mix",
             title: format!("Mix {name}"),
             songs: out(&mut own.iter().chain(related).map(|s| s.id)),
         });
     }
-    if let Some(genre) = stats.top_genres.first() {
-        let mut ids: Vec<i64> = songs
-            .values()
-            .filter(|s| genre_of(s) == Some(genre.name.as_str()))
-            .map(|s| s.id)
-            .collect();
-        ids.sort_unstable_by(|a, b| b.cmp(a));
+    // Mix per genre favorit (terbaru dulu), lalu campuran dua genre teratas.
+    let newest: Vec<&Song> = {
+        let mut v: Vec<&Song> = songs.values().collect();
+        v.sort_unstable_by_key(|s| std::cmp::Reverse(s.id));
+        v
+    };
+    let of_genre = |g: &str| -> Vec<&Song> {
+        newest
+            .iter()
+            .copied()
+            .filter(|s| genres_of(s).any(|x| x == g))
+            .collect()
+    };
+    let top_genres: Vec<&str> = stats
+        .top_genres
+        .iter()
+        .take(2)
+        .map(|n| n.name.as_str())
+        .collect();
+    for g in &top_genres {
         sections.push(Section {
             key: "genre_mix",
-            title: format!("Mix {}", genre.name),
+            title: format!("Mix {g}"),
+            songs: out(&mut of_genre(g).iter().map(|s| s.id)),
+        });
+    }
+    if let [a, b] = top_genres[..] {
+        sections.push(Section {
+            key: "blend_mix",
+            title: format!("Mix {a} & {b}"),
+            songs: out(&mut interleave(&of_genre(a), &of_genre(b)).into_iter()),
+        });
+    }
+    // Lintas artis: lagu rekomendasi, maksimal PER_ARTIST lagu per artis.
+    let mut per_artist: HashMap<&str, usize> = HashMap::new();
+    let cross: Vec<i64> = ranked
+        .iter()
+        .filter(|s| {
+            let n = per_artist.entry(s.artist.trim()).or_default();
+            *n += 1;
+            *n <= PER_ARTIST
+        })
+        .map(|s| s.id)
+        .collect();
+    if per_artist.len() >= 3 {
+        sections.push(Section {
+            key: "cross_mix",
+            title: "Mix Lintas Artis".into(),
+            songs: out(&mut cross.into_iter()),
+        });
+    }
+    // Mix AI, yang paling cocok dulu: lagu yang pernah diputar (×2), artis/genre favorit.
+    let mut ai: Vec<(String, Vec<i64>)> =
+        sqlx::query_as("SELECT name, song_ids FROM ai_mixes ORDER BY id")
+            .fetch_all(&s.db)
+            .await?;
+    let fav_artists: HashSet<&str> = stats
+        .top_artists
+        .iter()
+        .take(5)
+        .map(|n| n.name.trim())
+        .collect();
+    let fav_genres: HashSet<&str> = stats
+        .top_genres
+        .iter()
+        .take(5)
+        .map(|n| n.name.as_str())
+        .collect();
+    let played_ids: HashSet<i64> = mine.iter().map(|(id, _)| *id).collect();
+    let fit = |ids: &[i64]| -> usize {
+        ids.iter()
+            .filter_map(|id| songs.get(id))
+            .map(|s| {
+                2 * played_ids.contains(&s.id) as usize
+                    + fav_artists.contains(s.artist.trim()) as usize
+                    + genres_of(s).any(|g| fav_genres.contains(g)) as usize
+            })
+            .sum()
+    };
+    ai.sort_by_cached_key(|(_, ids)| std::cmp::Reverse(fit(ids)));
+    for (name, ids) in ai.into_iter().take(AI_MIXES) {
+        sections.push(Section {
+            key: "ai_mix",
+            title: name,
             songs: out(&mut ids.into_iter()),
         });
     }
@@ -363,7 +459,9 @@ pub async fn home(State(s): State<AppState>, CurrentUser(u): CurrentUser) -> Api
         title: "Populer minggu ini".into(),
         songs: out(&mut trending.into_iter()),
     });
-    sections.retain(|sec| !sec.songs.is_empty());
+    // Judul unik (mis. mix AI "Mix Pop" kalah dari mix genre favorit yang sama).
+    let mut titles = HashSet::new();
+    sections.retain(|sec| !sec.songs.is_empty() && titles.insert(sec.title.to_lowercase()));
     Ok(Json(Home {
         stats,
         sections,

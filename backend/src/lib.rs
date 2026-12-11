@@ -1,5 +1,6 @@
 //! Beatify API: port Rust dari backend FastAPI (kontrak JSON sama, dipakai flutter_app apa adanya).
 
+mod ai;
 pub mod auth;
 mod books;
 mod captcha;
@@ -33,6 +34,8 @@ pub struct Config {
     pub media_dir: PathBuf,
     /// Mode demo: token reset dikembalikan di respons. Produksi: false (token hanya ke log).
     pub reset_token_in_response: bool,
+    /// Ganti host semua provider AI (proxy/gateway; dipakai test). None = host resmi.
+    pub ai_base_url: Option<String>,
 }
 
 impl Config {
@@ -50,6 +53,7 @@ impl Config {
                 .to_string(),
             media_dir: var("MEDIA_DIR", "media").into(),
             reset_token_in_response: var("RESET_TOKEN_IN_RESPONSE", "false") == "true",
+            ai_base_url: Some(var("AI_BASE_URL", "")).filter(|u| !u.is_empty()),
         })
     }
 }
@@ -206,6 +210,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/auth/captcha", get(captcha::new))
         .route("/api/settings", get(settings::get))
         .route("/api/admin/settings", put(settings::update))
+        .route("/api/admin/ai", get(ai::get).put(ai::update))
+        .route("/api/admin/ai/analyze", post(ai::analyze))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/forgot-password", post(auth::forgot_password))
         .route("/api/auth/reset-password", post(auth::reset_password))

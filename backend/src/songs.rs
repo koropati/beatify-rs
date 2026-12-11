@@ -57,6 +57,24 @@ impl AppState {
     }
 }
 
+/// Genre lagu (boleh lebih dari satu, dipisah koma), di-trim, tanpa yang kosong.
+pub fn split_genres(g: Option<&str>) -> impl Iterator<Item = &str> {
+    g.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|g| !g.is_empty())
+}
+
+/// Rapikan input genre: di-trim, duplikat (tanpa beda huruf besar/kecil) dibuang,
+/// digabung ", "; kosong = None.
+pub fn normalize_genres(g: &str) -> Option<String> {
+    let mut seen = std::collections::HashSet::new();
+    let v: Vec<&str> = split_genres(Some(g))
+        .filter(|x| seen.insert(x.to_lowercase()))
+        .collect();
+    (!v.is_empty()).then(|| v.join(", "))
+}
+
 fn song_not_found() -> ApiError {
     err(StatusCode::NOT_FOUND, "Song not found")
 }
@@ -383,12 +401,13 @@ pub async fn admin_update_artist(
     Ok(Json(find_artist(&s, &name).await?))
 }
 
-/// Genre yang sudah dipakai lagu (untuk pilihan di form upload).
+/// Genre yang sudah dipakai lagu (untuk pilihan di form upload/edit); lagu
+/// multi-genre dipecah per genre.
 pub async fn genres(State(s): State<AppState>) -> ApiResult<Json<Vec<String>>> {
     Ok(Json(
         sqlx::query_scalar(
-            "SELECT g FROM (SELECT DISTINCT trim(genre) AS g FROM songs
-             WHERE trim(coalesce(genre, '')) <> '') x ORDER BY lower(g), g",
+            "SELECT g FROM (SELECT DISTINCT trim(x) AS g FROM songs,
+             unnest(string_to_array(genre, ',')) x WHERE trim(x) <> '') y ORDER BY lower(g), g",
         )
         .fetch_all(&s.db)
         .await?,
@@ -436,8 +455,7 @@ pub async fn upload(
         .remove("genre")
         .map(media::text)
         .transpose()?
-        .map(|g| g.trim().to_string())
-        .filter(|g| !g.is_empty());
+        .and_then(|g| normalize_genres(&g));
     let audio = media::required(&mut parts, "audio_file")?;
     let ext = audio
         .file_name
@@ -740,6 +758,7 @@ pub struct AdminUpdateSong {
     title: Option<String>,
     artist: Option<String>,
     album: Option<String>,
+    /// Satu atau beberapa genre dipisah koma; kosong = hapus genre.
     genre: Option<String>,
 }
 
@@ -753,13 +772,14 @@ pub async fn admin_update(
     find_song(&s, id).await?;
     sqlx::query(
         "UPDATE songs SET title = COALESCE($1, title), artist = COALESCE($2, artist), album = COALESCE($3, album),
-         genre = COALESCE($4, genre) WHERE id = $5",
+         genre = CASE WHEN $6 THEN $4 ELSE genre END WHERE id = $5",
     )
     .bind(req.title)
     .bind(req.artist)
     .bind(req.album)
-    .bind(req.genre)
+    .bind(req.genre.as_deref().and_then(normalize_genres))
     .bind(id)
+    .bind(req.genre.is_some())
     .execute(&s.db)
     .await?;
     Ok(Json(s.song_out(find_song(&s, id).await?)))

@@ -6,7 +6,9 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/widgets/auth_fields.dart';
 import '../../../music_player/domain/entities/song_entity.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
+import '../../../../core/widgets/search_select_field.dart';
 import '../providers/admin_providers.dart';
+import '../widgets/ai_settings_card.dart';
 import '../../../../core/theme/app_theme.dart';
 
 class AdminDashboardPage extends ConsumerWidget {
@@ -591,6 +593,8 @@ class _SettingsTabState extends ConsumerState<_SettingsTab> {
             onChanged: open.isLoading || _saving ? null : _setRegistration,
           ),
         ),
+        const SizedBox(height: 16),
+        const AiSettingsCard(),
       ],
     );
   }
@@ -782,33 +786,29 @@ class _EditSongDialog extends ConsumerStatefulWidget {
 }
 
 class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
-  late final TextEditingController _title;
-  late final TextEditingController _artist;
-  late final TextEditingController _album;
-  late final TextEditingController _genre;
+  late final _title = TextEditingController(text: widget.song.title);
+  late String? _artist = widget.song.artist;
+  late String? _album = widget.song.album;
+  late final List<String> _genres = widget.song.genres;
   bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _title = TextEditingController(text: widget.song.title);
-    _artist = TextEditingController(text: widget.song.artist);
-    _album = TextEditingController(text: widget.song.album ?? '');
-    _genre = TextEditingController(text: widget.song.genre ?? '');
-  }
 
   @override
   void dispose() {
     _title.dispose();
-    _artist.dispose();
-    _album.dispose();
-    _genre.dispose();
     super.dispose();
+  }
+
+  void _addGenre(String? g) {
+    final v = g?.trim() ?? '';
+    if (v.isEmpty || _genres.any((x) => x.toLowerCase() == v.toLowerCase())) {
+      return;
+    }
+    setState(() => _genres.add(v));
   }
 
   Future<void> _save() async {
     final title = _title.text.trim();
-    final artist = _artist.text.trim();
+    final artist = _artist?.trim() ?? '';
     if (title.isEmpty || artist.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Judul dan penyanyi wajib diisi')),
@@ -816,15 +816,14 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
       return;
     }
     setState(() => _saving = true);
-    final album = _album.text.trim();
     final result = await ref
         .read(adminRepositoryProvider)
         .updateSong(
           int.parse(widget.song.id),
           title: title,
           artist: artist,
-          album: album.isEmpty ? '' : album,
-          genre: _genre.text.trim(),
+          album: _album?.trim() ?? '',
+          genre: _genres.join(', '),
         );
     if (!mounted) return;
     result.fold(
@@ -850,6 +849,7 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final genres = ref.watch(genresProvider);
     return AlertDialog(
       backgroundColor: AppColors.surface,
       title: const Text('Edit Lagu', style: TextStyle(color: Colors.white)),
@@ -859,11 +859,51 @@ class _EditSongDialogState extends ConsumerState<_EditSongDialog> {
           children: [
             _DialogField(controller: _title, label: 'Judul'),
             const SizedBox(height: 12),
-            _DialogField(controller: _artist, label: 'Penyanyi'),
+            SearchSelectField(
+              label: 'Penyanyi',
+              icon: Icons.person_outline_rounded,
+              value: _artist,
+              options: ref.watch(songFieldOptionsProvider('artist')),
+              onChanged: (v) => setState(() => _artist = v),
+            ),
             const SizedBox(height: 12),
-            _DialogField(controller: _album, label: 'Album (opsional)'),
+            SearchSelectField(
+              label: 'Album (opsional)',
+              icon: Icons.album_outlined,
+              value: _album,
+              options: ref.watch(songFieldOptionsProvider('album')),
+              clearable: true,
+              helperText: 'Pilih album yang ada atau buat baru',
+              onChanged: (v) => setState(() => _album = v),
+            ),
             const SizedBox(height: 12),
-            _DialogField(controller: _genre, label: 'Genre (opsional)'),
+            if (_genres.isNotEmpty) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final g in _genres)
+                    InputChip(
+                      label: Text(g),
+                      onDeleted: () => setState(() => _genres.remove(g)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
+            SearchSelectField(
+              label: _genres.isEmpty ? 'Genre (opsional)' : 'Tambah genre',
+              icon: Icons.category_outlined,
+              value: null,
+              options: [
+                for (final g in genres.valueOrNull ?? const <String>[])
+                  if (!_genres.any((x) => x.toLowerCase() == g.toLowerCase()))
+                    g,
+              ],
+              loading: genres.isLoading,
+              helperText: 'Boleh lebih dari satu genre',
+              onChanged: _addGenre,
+            ),
           ],
         ),
       ),
