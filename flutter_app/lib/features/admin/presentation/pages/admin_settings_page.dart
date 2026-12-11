@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../providers/admin_providers.dart';
+import '../widgets/admin_common.dart';
 import '../widgets/ai_settings_card.dart';
 
 /// Halaman admin **Pengaturan**: pendaftaran akun dan analisis AI.
@@ -71,32 +72,31 @@ class _SettingsTabState extends ConsumerState<_SettingsTab> {
   @override
   Widget build(BuildContext context) {
     final open = ref.watch(registrationOpenProvider);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          child: SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 8,
+    // Lebar dibatasi supaya baris teks & isian tetap nyaman dibaca di layar lebar.
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 960),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            SettingsSection(
+              icon: Icons.how_to_reg_outlined,
+              title: 'Pendaftaran akun',
+              subtitle:
+                  'Bila aktif, tombol "Sign up for free" muncul di halaman '
+                  'login dan siapa pun bisa membuat akun. Bila nonaktif, hanya '
+                  'admin yang bisa menambah user.',
+              trailing: Switch(
+                value: open.valueOrNull ?? false,
+                onChanged: open.isLoading || _saving ? null : _setRegistration,
+              ),
             ),
-            secondary: const Icon(Icons.how_to_reg_outlined),
-            title: const Text(
-              'Buka pendaftaran (Sign Up)',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: const Text(
-              'Bila aktif, tombol "Sign up for free" muncul di halaman login '
-              'dan siapa pun bisa membuat akun. Bila nonaktif, hanya admin '
-              'yang bisa menambah user.',
-            ),
-            value: open.valueOrNull ?? false,
-            onChanged: open.isLoading || _saving ? null : _setRegistration,
-          ),
+            const SizedBox(height: 16),
+            const AiSettingsSections(),
+          ],
         ),
-        const SizedBox(height: 16),
-        const AiSettingsCard(),
-      ],
+      ),
     );
   }
 }

@@ -6,18 +6,20 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../music_player/presentation/providers/music_providers.dart';
 import '../../domain/entities/ai_config_entity.dart';
 import '../providers/admin_providers.dart';
+import 'admin_common.dart';
 
-/// Pengaturan AI di tab Pengaturan admin: API key & model per provider, provider
-/// aktif, analisis katalog (mix & genre), dan personalisasi per user (manual
-/// per user atau terjadwal).
-class AiSettingsCard extends ConsumerStatefulWidget {
-  const AiSettingsCard({super.key});
+/// Bagian AI di halaman Pengaturan admin, berurutan sesuai alur pakai:
+/// 1. Provider AI (API key, model, provider aktif),
+/// 2. Mix katalog (analisis seluruh katalog: mix & genre),
+/// 3. Personalisasi per user (manual per user atau terjadwal).
+class AiSettingsSections extends ConsumerStatefulWidget {
+  const AiSettingsSections({super.key});
 
   @override
-  ConsumerState<AiSettingsCard> createState() => _AiSettingsCardState();
+  ConsumerState<AiSettingsSections> createState() => _AiSettingsSectionsState();
 }
 
-class _AiSettingsCardState extends ConsumerState<AiSettingsCard> {
+class _AiSettingsSectionsState extends ConsumerState<AiSettingsSections> {
   Timer? _poll;
   bool _busy = false;
 
@@ -58,56 +60,75 @@ class _AiSettingsCardState extends ConsumerState<AiSettingsCard> {
     );
   }
 
-  Future<void> _update(
-    String provider, {
-    String? apiKey,
-    String? model,
-    bool? active,
+  /// Jalankan aksi admin; sukses → muat ulang [refresh] dan tampilkan [done].
+  Future<void> _run(
+    Future<dynamic> Function() action, {
     required String done,
+    ProviderOrFamily? refresh,
   }) async {
     setState(() => _busy = true);
-    final result = await ref
-        .read(adminRepositoryProvider)
-        .updateAi(provider, apiKey: apiKey, model: model, active: active);
+    final result = await action();
     if (!mounted) return;
     setState(() => _busy = false);
     result.fold((e) => _toast(e.toString(), error: true), (_) {
-      ref.invalidate(aiConfigProvider);
+      ref.invalidate(refresh ?? aiConfigProvider);
       _toast(done);
     });
   }
 
-  Future<void> _analyze() async {
-    setState(() => _busy = true);
-    final result = await ref.read(adminRepositoryProvider).runAiAnalysis();
-    if (!mounted) return;
-    setState(() => _busy = false);
-    result.fold((e) => _toast(e.toString(), error: true), (_) {
-      ref.invalidate(aiConfigProvider);
-      _toast('Analisis dimulai. Ini bisa memakan beberapa menit.');
-    });
+  Future<void> _update(
+    AiProvider p, {
+    String? apiKey,
+    String? model,
+    bool? active,
+    required String done,
+  }) => _run(
+    () => ref
+        .read(adminRepositoryProvider)
+        .updateAi(p.id, apiKey: apiKey, model: model, active: active),
+    done: done,
+  );
+
+  Future<void> _configure(AiProvider p) async {
+    final saved = await showDialog<(String?, String)>(
+      context: context,
+      builder: (_) => _ProviderDialog(provider: p),
+    );
+    if (saved == null) return;
+    await _update(
+      p,
+      apiKey: saved.$1,
+      model: saved.$2,
+      done: '${p.name} disimpan',
+    );
   }
 
-  Future<void> _schedule(int hours) async {
-    setState(() => _busy = true);
-    final result = await ref.read(adminRepositoryProvider).setAiSchedule(hours);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    result.fold((e) => _toast(e.toString(), error: true), (_) {
-      ref.invalidate(aiConfigProvider);
-      _toast(hours == 0 ? 'Jadwal otomatis dimatikan' : 'Jadwal disimpan');
-    });
-  }
-
-  Future<void> _analyzeUser(AiUserStatus u) async {
-    setState(() => _busy = true);
-    final result = await ref.read(adminRepositoryProvider).analyzeUser(u.id);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    result.fold((e) => _toast(e.toString(), error: true), (_) {
-      ref.invalidate(aiUsersProvider);
-      _toast('Analisis ${u.username} dimulai');
-    });
+  Future<void> _deleteKey(AiProvider p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Hapus API key ${p.name}?'),
+        content: Text(
+          'Key yang tersimpan dihapus dari server. Bila ${p.name} sedang '
+          'aktif, AI ikut dinonaktifkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _update(p, apiKey: '', done: 'API key dihapus');
   }
 
   @override
@@ -116,170 +137,311 @@ class _AiSettingsCardState extends ConsumerState<AiSettingsCard> {
     ref.listen(aiUsersProvider, (_, _) => _syncPolling());
     final config = ref.watch(aiConfigProvider);
     final c = config.valueOrNull;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.auto_awesome_outlined),
-                SizedBox(width: 12),
-                Text(
-                  'Analisis AI',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'AI mengelompokkan lagu menjadi mix (per penyanyi termasuk '
-              'band lainnya, genre, campuran genre, tema & mood) dan melengkapi '
-              'genre lagu yang masih kosong. Mix tampil di beranda semua user.',
-              style: TextStyle(color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 16),
-            if (config.hasError && c == null)
-              Text(
-                config.error.toString().replaceAll('Exception: ', ''),
-                style: const TextStyle(color: AppColors.danger),
+    if (c == null) {
+      return SettingsSection(
+        icon: Icons.hub_outlined,
+        title: 'Provider AI',
+        subtitle: 'Memuat pengaturan AI…',
+        child: config.hasError
+            ? AdminErrorRetry(
+                message: config.error.toString().replaceAll('Exception: ', ''),
+                onRetry: () => ref.invalidate(aiConfigProvider),
               )
-            else if (c == null)
-              const Center(child: CircularProgressIndicator())
-            else ...[
-              _StatusRow(config: c, busy: _busy, onAnalyze: _analyze),
-              if (c.mixes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final m in c.mixes)
-                      Chip(label: Text('${m.name} · ${m.songCount}')),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 16),
-              const Text(
-                'Provider',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              for (final p in c.providers)
-                _ProviderTile(
-                  key: ValueKey(p.id),
-                  provider: p,
-                  active: c.active == p.id,
-                  busy: _busy,
-                  onSave: (key, model) => _update(
-                    p.id,
-                    apiKey: key,
-                    model: model,
-                    done: '${p.name} disimpan',
-                  ),
-                  onDeleteKey: () =>
-                      _update(p.id, apiKey: '', done: 'API key dihapus'),
-                  onActivate: (on) => _update(
-                    p.id,
-                    active: on,
-                    done: on ? '${p.name} aktif' : 'AI dinonaktifkan',
-                  ),
-                ),
-              const Divider(height: 32),
-              _PersonalSection(
-                config: c,
-                busy: _busy,
-                onSchedule: _schedule,
-                onAnalyze: _analyzeUser,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusRow extends StatelessWidget {
-  const _StatusRow({
-    required this.config,
-    required this.busy,
-    required this.onAnalyze,
-  });
-  final AiConfig config;
-  final bool busy;
-  final VoidCallback onAnalyze;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, color) = switch (config.status) {
-      'running' => ('Sedang menganalisis…', AppColors.accent),
-      'done' => ('Selesai', AppColors.accent),
-      'error' => ('Gagal', AppColors.danger),
-      _ => ('Belum pernah dijalankan', AppColors.textMuted),
-    };
-    return Wrap(
-      spacing: 16,
-      runSpacing: 12,
-      crossAxisAlignment: WrapCrossAlignment.center,
+            : const LinearProgressIndicator(),
+      );
+    }
+    final repo = ref.read(adminRepositoryProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
-          onPressed: config.active == null || config.running || busy
-              ? null
-              : onAnalyze,
-          icon: config.running
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.play_arrow_rounded),
-          label: const Text('Analisis sekarang'),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              config.active == null ? 'Pilih provider aktif dulu' : label,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+        SettingsSection(
+          icon: Icons.hub_outlined,
+          title: 'Provider AI',
+          subtitle:
+              'Simpan API key provider yang ingin dipakai, lalu jadikan satu '
+              'provider aktif. Provider aktif dipakai untuk semua analisis AI.',
+          child: _ProviderGrid(
+            config: c,
+            busy: _busy,
+            onConfigure: _configure,
+            onDeleteKey: _deleteKey,
+            onActivate: (p, on) => _update(
+              p,
+              active: on,
+              done: on ? '${p.name} aktif' : 'AI dinonaktifkan',
             ),
-            if (config.message != null)
-              Text(
-                config.message!,
-                style: const TextStyle(color: AppColors.textMuted),
-              ),
-          ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        SettingsSection(
+          icon: Icons.auto_awesome_outlined,
+          title: 'Mix katalog',
+          subtitle:
+              'AI mengelompokkan seluruh lagu menjadi mix (per penyanyi '
+              'beserta band lainnya, genre, campuran genre, tema & mood) dan '
+              'melengkapi genre yang masih kosong. Mix tampil di beranda semua '
+              'user.',
+          child: _CatalogPanel(
+            config: c,
+            busy: _busy,
+            onAnalyze: () => _run(
+              repo.runAiAnalysis,
+              done: 'Analisis dimulai. Ini bisa memakan beberapa menit.',
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        SettingsSection(
+          icon: Icons.person_search_outlined,
+          title: 'Personalisasi per user',
+          subtitle:
+              'AI membaca riwayat dengar user (sering diputar, disukai, baru '
+              'diputar) lalu memilih rekomendasi dan mix pribadi. Hasilnya '
+              'digabung dengan rekomendasi statistik di beranda user tersebut.',
+          child: _PersonalPanel(
+            config: c,
+            busy: _busy,
+            onSchedule: (hours) => _run(
+              () => repo.setAiSchedule(hours),
+              done: hours == 0
+                  ? 'Analisis otomatis dimatikan'
+                  : 'Jadwal analisis disimpan',
+            ),
+            onAnalyze: (u) => _run(
+              () => repo.analyzeUser(u.id),
+              done: 'Analisis ${u.username} dimulai',
+              refresh: aiUsersProvider,
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
-class _ProviderTile extends StatefulWidget {
-  const _ProviderTile({
-    super.key,
+/// Banner kecil di dalam bagian (mis. "aktifkan provider dulu").
+class _Notice extends StatelessWidget {
+  const _Notice(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline_rounded,
+            size: 18,
+            color: AppColors.warning,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(color: AppColors.warning, height: 1.3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Provider ──────────────────────────────────────────────────────────────────
+
+class _ProviderGrid extends StatelessWidget {
+  const _ProviderGrid({
+    required this.config,
+    required this.busy,
+    required this.onConfigure,
+    required this.onDeleteKey,
+    required this.onActivate,
+  });
+  final AiConfig config;
+  final bool busy;
+  final ValueChanged<AiProvider> onConfigure;
+  final ValueChanged<AiProvider> onDeleteKey;
+  final void Function(AiProvider, bool) onActivate;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cols = box.maxWidth >= 640 ? 2 : 1;
+        final w = (box.maxWidth - 12 * (cols - 1)) / cols;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final p in config.providers)
+              SizedBox(
+                width: w,
+                child: _ProviderCard(
+                  provider: p,
+                  active: config.active == p.id,
+                  busy: busy,
+                  onConfigure: () => onConfigure(p),
+                  onDeleteKey: () => onDeleteKey(p),
+                  onActivate: (on) => onActivate(p, on),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ProviderCard extends StatelessWidget {
+  const _ProviderCard({
     required this.provider,
     required this.active,
     required this.busy,
-    required this.onSave,
+    required this.onConfigure,
     required this.onDeleteKey,
     required this.onActivate,
   });
   final AiProvider provider;
   final bool active;
   final bool busy;
-
-  /// (api key baru atau null bila tidak diubah, model).
-  final void Function(String? key, String model) onSave;
+  final VoidCallback onConfigure;
   final VoidCallback onDeleteKey;
   final ValueChanged<bool> onActivate;
 
   @override
-  State<_ProviderTile> createState() => _ProviderTileState();
+  Widget build(BuildContext context) {
+    final p = provider;
+    final (status, color) = active
+        ? ('Aktif', AppColors.accent)
+        : p.hasKey
+        ? ('Siap dipakai', AppColors.secondary)
+        : ('Belum diatur', AppColors.textSubtle);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh.withValues(alpha: active ? 0.6 : 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: active ? AppColors.accent : AppColors.border,
+          width: active ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: color.withValues(alpha: 0.15),
+                child: Text(
+                  p.name[0],
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              AdminPill(label: status, color: color),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _Detail(label: 'Model', value: p.model),
+          const SizedBox(height: 4),
+          _Detail(
+            label: 'API key',
+            value: p.hasKey ? 'Tersimpan ${p.keyHint ?? ''}' : '—',
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: busy ? null : onConfigure,
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: Text(p.hasKey ? 'Ubah' : 'Atur API key'),
+              ),
+              if (active)
+                TextButton(
+                  onPressed: busy ? null : () => onActivate(false),
+                  child: const Text('Nonaktifkan'),
+                )
+              else if (p.hasKey)
+                FilledButton(
+                  onPressed: busy ? null : () => onActivate(true),
+                  child: const Text('Jadikan aktif'),
+                ),
+              if (p.hasKey)
+                IconButton(
+                  tooltip: 'Hapus API key',
+                  onPressed: busy ? null : onDeleteKey,
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.danger,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _ProviderTileState extends State<_ProviderTile> {
+class _Detail extends StatelessWidget {
+  const _Detail({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 64,
+          child: Text(
+            label,
+            style: const TextStyle(color: AppColors.textSubtle, fontSize: 13),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Isi API key & model satu provider. Hasil: (key baru atau null, model).
+class _ProviderDialog extends StatefulWidget {
+  const _ProviderDialog({required this.provider});
+  final AiProvider provider;
+
+  @override
+  State<_ProviderDialog> createState() => _ProviderDialogState();
+}
+
+class _ProviderDialogState extends State<_ProviderDialog> {
   final _key = TextEditingController();
   late final _model = TextEditingController(
     text: widget.provider.model == widget.provider.defaultModel
@@ -298,91 +460,150 @@ class _ProviderTileState extends State<_ProviderTile> {
   @override
   Widget build(BuildContext context) {
     final p = widget.provider;
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      leading: Icon(
-        widget.active ? Icons.check_circle_rounded : Icons.circle_outlined,
-        color: widget.active ? AppColors.accent : AppColors.textMuted,
-      ),
-      title: Text(p.name),
-      subtitle: Text(
-        p.hasKey
-            ? 'API key ${p.keyHint ?? ''} · ${p.model}'
-            : 'Belum ada API key',
-        style: const TextStyle(color: AppColors.textMuted),
-      ),
-      childrenPadding: const EdgeInsets.only(bottom: 16),
-      children: [
-        TextField(
-          controller: _key,
-          obscureText: !_show,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: 'API key',
-            hintText: p.hasKey
-                ? 'Tersimpan (${p.keyHint}); isi untuk mengganti'
-                : 'Tempel API key ${p.name}',
-            suffixIcon: IconButton(
-              tooltip: _show ? 'Sembunyikan' : 'Tampilkan',
-              icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
-              onPressed: () => setState(() => _show = !_show),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _model,
-          decoration: InputDecoration(
-            labelText: 'Model (opsional)',
-            hintText: 'Default: ${p.defaultModel}',
-          ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+    return AlertDialog(
+      title: Text('Atur ${p.name}'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            FilledButton(
-              onPressed: widget.busy
-                  ? null
-                  : () {
-                      final key = _key.text.trim();
-                      widget.onSave(key.isEmpty ? null : key, _model.text);
-                      _key.clear();
-                    },
-              child: const Text('Simpan'),
-            ),
-            if (widget.active)
-              OutlinedButton(
-                onPressed: widget.busy ? null : () => widget.onActivate(false),
-                child: const Text('Nonaktifkan'),
-              )
-            else
-              OutlinedButton(
-                onPressed: widget.busy || !p.hasKey
-                    ? null
-                    : () => widget.onActivate(true),
-                child: const Text('Jadikan aktif'),
-              ),
-            if (p.hasKey)
-              TextButton(
-                onPressed: widget.busy ? null : widget.onDeleteKey,
-                child: const Text(
-                  'Hapus key',
-                  style: TextStyle(color: AppColors.danger),
+            TextField(
+              controller: _key,
+              obscureText: !_show,
+              autocorrect: false,
+              enableSuggestions: false,
+              autofocus: !p.hasKey,
+              decoration: InputDecoration(
+                labelText: 'API key',
+                hintText: p.hasKey
+                    ? 'Kosongkan untuk tetap memakai key ${p.keyHint}'
+                    : 'Tempel API key ${p.name}',
+                suffixIcon: IconButton(
+                  tooltip: _show ? 'Sembunyikan' : 'Tampilkan',
+                  icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _show = !_show),
                 ),
               ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _model,
+              decoration: InputDecoration(
+                labelText: 'Model (opsional)',
+                hintText: p.defaultModel,
+                helperText: 'Kosongkan untuk memakai ${p.defaultModel}',
+              ),
+            ),
           ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final key = _key.text.trim();
+            Navigator.pop(context, (key.isEmpty ? null : key, _model.text));
+          },
+          child: const Text('Simpan'),
         ),
       ],
     );
   }
 }
 
-/// Personalisasi per user: jadwal otomatis + daftar user dengan tombol analisis.
-class _PersonalSection extends ConsumerWidget {
-  const _PersonalSection({
+// ── Mix katalog ───────────────────────────────────────────────────────────────
+
+class _CatalogPanel extends StatelessWidget {
+  const _CatalogPanel({
+    required this.config,
+    required this.busy,
+    required this.onAnalyze,
+  });
+  final AiConfig config;
+  final bool busy;
+  final VoidCallback onAnalyze;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (config.status) {
+      'running' => ('Sedang menganalisis…', AppColors.accent),
+      'done' => ('Selesai', AppColors.accent),
+      'error' => ('Gagal', AppColors.danger),
+      _ => ('Belum pernah dijalankan', AppColors.textSubtle),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (config.active == null) ...[
+          const _Notice('Jadikan satu provider aktif dulu untuk menganalisis.'),
+          const SizedBox(height: 16),
+        ],
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              onPressed: config.active == null || config.running || busy
+                  ? null
+                  : onAnalyze,
+              icon: config.running
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.play_arrow_rounded),
+              label: const Text('Analisis sekarang'),
+            ),
+            AdminPill(label: label, color: color),
+          ],
+        ),
+        if (config.message != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            config.message!,
+            style: TextStyle(
+              color: config.status == 'error'
+                  ? AppColors.danger
+                  : AppColors.textMuted,
+            ),
+          ),
+        ],
+        if (config.mixes.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text(
+            '${config.mixes.length} mix tersimpan',
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in config.mixes)
+                Chip(
+                  avatar: const Icon(Icons.queue_music_rounded, size: 16),
+                  label: Text('${m.name} · ${m.songCount}'),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ── Personalisasi per user ───────────────────────────────────────────────────
+
+class _PersonalPanel extends ConsumerWidget {
+  const _PersonalPanel({
     required this.config,
     required this.busy,
     required this.onSchedule,
@@ -395,108 +616,184 @@ class _PersonalSection extends ConsumerWidget {
 
   static const _intervals = {
     0: 'Mati',
-    6: 'Tiap 6 jam',
-    12: 'Tiap 12 jam',
-    24: 'Tiap hari',
-    72: 'Tiap 3 hari',
-    168: 'Tiap minggu',
+    6: '6 jam',
+    12: '12 jam',
+    24: 'Harian',
+    72: '3 hari',
+    168: 'Mingguan',
   };
-
-  static String _when(DateTime t) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(t.day)}/${two(t.month)}/${t.year} ${two(t.hour)}:${two(t.minute)}';
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final users = ref.watch(aiUsersProvider);
     final hours = config.autoHours;
+    final noProvider = config.active == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (noProvider) ...[
+          const _Notice(
+            'Jadikan satu provider aktif dulu untuk personalisasi.',
+          ),
+          const SizedBox(height: 16),
+        ],
         const Text(
-          'Personalisasi per user',
+          'Analisis otomatis',
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4),
         const Text(
-          'AI membaca riwayat dengar user (sering diputar, disukai, baru '
-          'diputar) lalu memilih rekomendasi dan mix pribadi. Hasilnya '
-          'digabung dengan rekomendasi statistik di beranda user tersebut.',
-          style: TextStyle(color: AppColors.textMuted),
+          'Hanya user yang memutar lagu baru sejak analisis terakhirnya yang '
+          'dianalisis ulang, supaya hemat biaya API.',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int>(
-          key: ValueKey(hours),
-          initialValue: _intervals.containsKey(hours) ? hours : null,
-          decoration: const InputDecoration(
-            labelText: 'Analisis otomatis',
-            helperText:
-                'Hanya untuk user yang memutar lagu baru sejak analisis '
-                'terakhirnya',
-          ),
-          items: [
-            for (final e in _intervals.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
-            if (!_intervals.containsKey(hours))
-              DropdownMenuItem(value: hours, child: Text('Tiap $hours jam')),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final e in {
+              ..._intervals,
+              if (!_intervals.containsKey(hours)) hours: '$hours jam',
+            }.entries)
+              ChoiceChip(
+                label: Text(e.value),
+                selected: e.key == hours,
+                onSelected: busy || noProvider || e.key == hours
+                    ? null
+                    : (_) => onSchedule(e.key),
+              ),
           ],
-          onChanged: busy || config.active == null
-              ? null
-              : (v) {
-                  if (v != null && v != hours) onSchedule(v);
-                },
         ),
+        const SizedBox(height: 24),
+        const Text('User', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         switch (users) {
-          AsyncValue(:final valueOrNull?) => ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text('User (${valueOrNull.length})'),
-            children: [
-              for (final u in valueOrNull)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(u.username),
-                  subtitle: Text(
-                    [
-                      '${u.plays} putar',
-                      switch (u.state) {
-                        'running' => 'sedang dianalisis…',
-                        'error' => 'gagal: ${u.message ?? ''}',
-                        _ when u.analyzedAt != null =>
-                          'terakhir ${_when(u.analyzedAt!)}'
-                              '${u.message == null ? '' : ' · ${u.message}'}',
-                        _ => 'belum dianalisis',
-                      },
-                    ].join(' · '),
-                    style: TextStyle(
-                      color: u.state == 'error'
-                          ? AppColors.danger
-                          : AppColors.textMuted,
-                    ),
+          AsyncValue(:final valueOrNull?) when valueOrNull.isEmpty =>
+            const Text(
+              'Belum ada user.',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          AsyncValue(:final valueOrNull?) => Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                for (final (i, u) in valueOrNull.indexed) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _UserRow(
+                    user: u,
+                    enabled: !busy && !noProvider,
+                    onAnalyze: () => onAnalyze(u),
                   ),
-                  trailing: u.running
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : TextButton(
-                          onPressed: busy || config.active == null
-                              ? null
-                              : () => onAnalyze(u),
-                          child: const Text('Analisis'),
-                        ),
-                ),
-            ],
+                ],
+              ],
+            ),
           ),
-          AsyncValue(:final error?) => Text(
-            error.toString().replaceAll('Exception: ', ''),
-            style: const TextStyle(color: AppColors.danger),
+          AsyncValue(:final error?) => AdminErrorRetry(
+            message: error.toString().replaceAll('Exception: ', ''),
+            onRetry: () => ref.invalidate(aiUsersProvider),
           ),
           _ => const LinearProgressIndicator(),
         },
       ],
+    );
+  }
+}
+
+class _UserRow extends StatelessWidget {
+  const _UserRow({
+    required this.user,
+    required this.enabled,
+    required this.onAnalyze,
+  });
+  final AiUserStatus user;
+  final bool enabled;
+  final VoidCallback onAnalyze;
+
+  static String _when(DateTime t) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(t.day)}/${two(t.month)}/${t.year} '
+        '${two(t.hour)}:${two(t.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = user;
+    final (label, color) = switch (u.state) {
+      'running' => ('Menganalisis…', AppColors.accent),
+      'done' => ('Selesai', AppColors.accent),
+      'error' => ('Gagal', AppColors.danger),
+      _ => ('Belum dianalisis', AppColors.textSubtle),
+    };
+    final detail = [
+      '${u.plays} putar',
+      if (u.analyzedAt != null) 'terakhir ${_when(u.analyzedAt!)}',
+      if (u.message != null) u.message!,
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: AppColors.surfaceHigh,
+            child: Text(
+              u.username.isEmpty ? '?' : u.username[0].toUpperCase(),
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      u.username,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    AdminPill(label: label, color: color),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: u.state == 'error'
+                        ? AppColors.danger
+                        : AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          u.running
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : TextButton(
+                  onPressed: enabled ? onAnalyze : null,
+                  child: const Text('Analisis'),
+                ),
+        ],
+      ),
     );
   }
 }
