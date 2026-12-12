@@ -648,8 +648,10 @@ class _PersonalPanel extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Hanya user yang memutar lagu baru sejak analisis terakhirnya yang '
-          'dianalisis ulang, supaya hemat biaya API.',
+          'Hanya user aktif (memutar lagu dalam 24 jam terakhir) yang memutar '
+          'lagu baru sejak analisis terakhirnya yang dianalisis ulang, supaya '
+          'hemat biaya API. User yang lama tidak aktif ikut lagi begitu kembali '
+          'memutar lagu.',
           style: TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
         const SizedBox(height: 10),

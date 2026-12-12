@@ -7,7 +7,7 @@
 //! Personalisasi per user: AI membaca riwayat dengar seorang user (sering diputar,
 //! disukai, baru diputar) dan memilih rekomendasi + mix pribadi; beranda menggabungkan
 //! hasil ini dengan rekomendasi statistik. Dipicu admin per user, atau otomatis
-//! ([auto_tick]) tiap `ai_auto_hours` jam untuk user yang memutar lagu baru sejak
+//! ([auto_tick]) tiap `ai_auto_hours` jam untuk user aktif yang memutar lagu baru sejak
 //! analisis terakhirnya.
 //!
 //! Analisis berjalan di latar belakang (bisa lebih dari batas 100 detik Cloudflare);
@@ -50,6 +50,9 @@ const MAX_USER_MIXES: usize = 6;
 const MAX_RECOMMENDED: usize = 50;
 /// User yang dianalisis otomatis per putaran jadwal (berurutan, satu per satu).
 const AUTO_BATCH: i64 = 20;
+/// User dianggap aktif bila memutar lagu dalam 24 jam terakhir; yang tidak aktif
+/// dilewati jadwal otomatis dan ikut lagi begitu memutar lagu.
+const ACTIVE_SECS: i64 = 24 * 3600;
 /// Jadwal otomatis maksimal 30 hari.
 const MAX_AUTO_HOURS: i64 = 720;
 
@@ -416,8 +419,9 @@ async fn run_user(s: &AppState, id: i64, cred: &Cred) {
     .await;
 }
 
-/// Satu putaran jadwal: analisis ulang user yang memutar lagu baru sejak analisis
-/// terakhirnya dan belum dicoba selama `ai_auto_hours` jam. Dipanggil berkala oleh
+/// Satu putaran jadwal: analisis ulang user aktif (memutar lagu dalam [ACTIVE_SECS])
+/// yang memutar lagu baru sejak analisis terakhirnya dan belum dicoba selama
+/// `ai_auto_hours` jam. Dipanggil berkala oleh
 /// server; mengembalikan jumlah user yang dianalisis.
 pub async fn auto_tick(s: &AppState) -> ApiResult<usize> {
     let hours = auto_hours(s).await?;
@@ -429,11 +433,12 @@ pub async fn auto_tick(s: &AppState) -> ApiResult<usize> {
         "SELECT u.id FROM users u LEFT JOIN user_ai a ON a.user_id = u.id
          WHERE COALESCE(a.started_at, 0) < $1
            AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id = u.id
-                       AND p.played_at > COALESCE(a.analyzed_at, 0))
+                       AND p.played_at > GREATEST(COALESCE(a.analyzed_at, 0), $3))
          ORDER BY COALESCE(a.started_at, 0), u.id LIMIT $2",
     )
     .bind(now() - hours * 3600)
     .bind(AUTO_BATCH)
+    .bind(now() - ACTIVE_SECS)
     .fetch_all(&s.db)
     .await?;
     for &id in &due {

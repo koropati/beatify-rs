@@ -3298,6 +3298,20 @@ async fn ai_personalization_per_user(db: PgPool) {
         .execute(&t.state.db)
         .await
         .unwrap();
+    // Putaran terakhir > 24 jam lalu → user tidak aktif, dilewati.
+    sqlx::query("UPDATE plays SET played_at = played_at - 2 * 86400")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        beatify::ai_auto_tick(&t.state).await.unwrap(),
+        0,
+        "tidak aktif"
+    );
+    sqlx::query("UPDATE plays SET played_at = played_at + 2 * 86400")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
     mock.set(&json!({"recommended": [song[4]]}).to_string());
     assert_eq!(beatify::ai_auto_tick(&t.state).await.unwrap(), 1);
     let st = t.ai_user(&a, uid).await;
