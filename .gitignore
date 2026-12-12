@@ -5,3 +5,4 @@ backend/media/
 *.db-wal
 .env
 .claude/
+.env.github

@@ -3,9 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "flutter_app/**", ".github/workflows/ci.yml"]
+    paths: ["backend/**", "flutter_app/**", ".github/workflows/ci.yml", "sonar-project.properties"]
   pull_request:
-    paths: ["backend/**", "flutter_app/**", ".github/workflows/ci.yml"]
+    paths: ["backend/**", "flutter_app/**", ".github/workflows/ci.yml", "sonar-project.properties"]
   release:
     types: [published]
 
@@ -41,7 +41,11 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       # Gate coverage 100% baris (main.rs = entrypoint CLI, dikecualikan).
-      - run: cargo llvm-cov --locked --ignore-filename-regex 'src/main.rs' --fail-under-lines 100
+      - run: cargo llvm-cov --locked --ignore-filename-regex 'src/main.rs' --fail-under-lines 100 --lcov --output-path lcov.info
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-coverage
+          path: backend/lcov.info
 
   flutter:
     runs-on: ubuntu-24.04
@@ -55,7 +59,50 @@ jobs:
           flutter-version: 3.44.4
           cache: true
       - run: flutter pub get
-      - run: flutter test
+      - run: flutter test --coverage
+      # Path relatif ke root repo agar SonarQube mengenali filenya.
+      - run: sed -i 's|^SF:lib/|SF:flutter_app/lib/|' coverage/lcov.info
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage
+          path: flutter_app/coverage/lcov.info
+
+  # Analisis SonarQube (sonar.satriakode.web.id) untuk main; dilewati bila secret
+  # SONAR_TOKEN/SONAR_HOST_URL belum disetel (scripts/set-github-secrets.sh).
+  sonarqube:
+    if: github.event_name == 'push'
+    needs: [test, flutter]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+    steps:
+      - id: cfg
+        run: |
+          if [ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_HOST_URL" ]; then
+            echo ready=true >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::SonarQube dilewati: SONAR_TOKEN/SONAR_HOST_URL belum disetel.'
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ready
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        if: steps.cfg.outputs.ready
+        with:
+          name: rust-coverage
+          path: backend
+      - uses: actions/download-artifact@v4
+        if: steps.cfg.outputs.ready
+        with:
+          name: flutter-coverage
+          path: flutter_app/coverage
+      - uses: SonarSource/sonarqube-scan-action@v8.5.1
+        if: steps.cfg.outputs.ready
 
   # Rilis (bukan pre-release) → binary API + build web dilampirkan ke rilis
   # → home server menjemput lewat beatify-update.timer.

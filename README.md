@@ -41,6 +41,18 @@ Admin: user pertama yang register otomatis admin, atau
 
 Flutter: `cd flutter_app && flutter run` (Android/iOS/desktop) atau `flutter run -d chrome` / `flutter build web` (web).
 
+## SonarQube
+
+Push ke `main` dianalisis di https://sonar.satriakode.web.id (project key `beatify-rs`, coverage Rust + Flutter
+dari CI). Secret GitHub diisi dari file lokal:
+
+```sh
+cp .env.github.example .env.github   # isi SONAR_TOKEN (token analisis dari SonarQube)
+scripts/set-github-secrets.sh
+```
+
+Tanpa secret, job `sonarqube` di CI dilewati.
+
 ## Deploy (home server)
 
 Deploy bersifat *pull*: tidak ada SSH/port yang dibuka untuk CI.
