@@ -43,7 +43,7 @@ Flutter: `cd flutter_app && flutter run` (Android/iOS/desktop) atau `flutter run
 
 ## SonarQube
 
-Push ke `main` dianalisis di https://sonar.satriakode.web.id (project key `beatify-rs`, coverage Rust + Flutter
+Push ke `main` dianalisis di https://sonar.satriakode.web.id (project `beatify-rs`, coverage Rust + Flutter
 dari CI). Secret GitHub diisi dari file lokal:
 
 ```sh
