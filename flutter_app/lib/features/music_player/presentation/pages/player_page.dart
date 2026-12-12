@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../providers/music_providers.dart';
-import '../widgets/mini_player.dart' show SeekBar;
+import '../widgets/mini_player.dart' show SeekBar, VolumeBar;
 import '../widgets/playlist_widgets.dart';
 import '../widgets/song_cover.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -157,6 +157,8 @@ class PlayerPage extends ConsumerWidget {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        const Center(child: VolumeBar(width: 200)),
       ],
     );
 

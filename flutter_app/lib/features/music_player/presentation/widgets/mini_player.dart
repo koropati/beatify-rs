@@ -255,6 +255,7 @@ class _WideBar extends ConsumerWidget {
                       onPressed: () =>
                           showAddToPlaylistSheet(context, ref, song),
                     ),
+                  const VolumeBar(width: 100),
                   IconButton(
                     tooltip: 'Buka pemutar',
                     icon: const Icon(Icons.open_in_full_rounded, size: 20),
@@ -333,6 +334,60 @@ class SeekBar extends ConsumerWidget {
                   Text(_fmt(pos), style: timeStyle),
                   Text(_fmt(total), style: timeStyle),
                 ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Ikon bisu + slider volume player.
+class VolumeBar extends ConsumerWidget {
+  const VolumeBar({super.key, this.width = 120});
+  final double width;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final player = ref.watch(audioPlayerProvider);
+    return StreamBuilder<double>(
+      stream: player.volumeStream,
+      builder: (context, snap) {
+        final volume = snap.data ?? player.volume;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: volume == 0 ? 'Bunyikan' : 'Bisukan',
+              icon: Icon(
+                volume == 0
+                    ? Icons.volume_off_rounded
+                    : volume < 0.5
+                    ? Icons.volume_down_rounded
+                    : Icons.volume_up_rounded,
+                size: 20,
+              ),
+              onPressed: () => player.setVolume(volume == 0 ? 1 : 0),
+            ),
+            SizedBox(
+              width: width,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 5,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 14,
+                  ),
+                ),
+                child: Slider(
+                  value: volume.clamp(0.0, 1.0),
+                  semanticFormatterCallback: (v) =>
+                      'Volume ${(v * 100).round()}%',
+                  onChanged: player.setVolume,
+                ),
               ),
             ),
           ],

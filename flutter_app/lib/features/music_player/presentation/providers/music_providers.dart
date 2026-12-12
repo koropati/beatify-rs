@@ -504,7 +504,6 @@ class AudioPlayerController {
       _ref.read(queueProvider.notifier).state = songs;
       _ref.read(queueIndexProvider.notifier).state = startIndex;
       _ref.read(currentSongProvider.notifier).state = songs[startIndex];
-      await _player.setVolume(1.0);
       await _player.play();
     } catch (e) {
       if (gen != _loadGen) return; // tersalip pemuatan yang lebih baru
