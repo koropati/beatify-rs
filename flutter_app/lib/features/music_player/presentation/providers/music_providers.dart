@@ -365,6 +365,7 @@ class AudioPlayerController {
       }
     });
     _player.positionStream.listen(_countPlay);
+    if (kIsWeb) _player.positionStream.listen(_advanceBeforeEnd);
     // Surface playback/streaming errors instead of failing silently.
     _player.playbackEventStream.listen(
       (_) {},
@@ -434,6 +435,32 @@ class AudioPlayerController {
     if (index < queue.length && !queue[index].isLocal) {
       _ref.read(musicRepositoryProvider).recordPlay(queue[index].id);
     }
+  }
+
+  /// Indeks yang sudah dipindah lebih awal oleh [_advanceBeforeEnd].
+  int? _advancedIndex;
+
+  /// Web (browser HP): pindah ke lagu berikut ~1 detik sebelum habis, selagi
+  /// audio masih berbunyi. Kalau menunggu event `ended`, elemen audio sempat
+  /// berhenti dan Chrome Android (layar mati/latar) membekukan halaman, jadi
+  /// lagu berikut tak pernah dimulai.
+  void _advanceBeforeEnd(Duration pos) {
+    final index = _player.currentIndex;
+    final total = _player.duration;
+    if (index == null || total == null || total <= Duration.zero) return;
+    if (pos < const Duration(seconds: 1)) {
+      if (_advancedIndex == index) _advancedIndex = null; // lagu dimulai ulang
+      return;
+    }
+    if (_advancedIndex == index ||
+        !_player.playing ||
+        _player.loopMode == LoopMode.one ||
+        !_player.hasNext ||
+        total - pos > const Duration(seconds: 1)) {
+      return;
+    }
+    _advancedIndex = index;
+    _player.seekToNext();
   }
 
   Future<AudioSource> _buildSource(SongEntity song) async {
