@@ -273,6 +273,29 @@ void main() {
     });
   });
 
+  group('mcp token', () {
+    test('create success returns Right(token)', () async {
+      when(mockRemote.createMcpToken()).thenAnswer((_) async => 'bfy_x');
+      final result = await repository.createMcpToken();
+      result.fold((_) => fail('expected Right'), (t) => expect(t, 'bfy_x'));
+    });
+
+    test('create failure returns Left', () async {
+      when(mockRemote.createMcpToken()).thenThrow(Exception('fail'));
+      expect((await repository.createMcpToken()).isLeft(), true);
+    });
+
+    test('revoke success returns Right', () async {
+      when(mockRemote.revokeMcpToken()).thenAnswer((_) async {});
+      expect((await repository.revokeMcpToken()).isRight(), true);
+    });
+
+    test('revoke failure returns Left', () async {
+      when(mockRemote.revokeMcpToken()).thenThrow(Exception('fail'));
+      expect((await repository.revokeMcpToken()).isLeft(), true);
+    });
+  });
+
   group('changePassword', () {
     test('success returns Right(null)', () async {
       when(mockRemote.changePassword(any, any)).thenAnswer((_) async {});

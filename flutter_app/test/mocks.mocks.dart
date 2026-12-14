@@ -986,6 +986,28 @@ class MockAuthRemoteDataSource extends _i1.Mock
             returnValueForMissingStub: _i21.Future<void>.value(),
           )
           as _i21.Future<void>);
+
+  @override
+  _i21.Future<String> createMcpToken() =>
+      (super.noSuchMethod(
+            Invocation.method(#createMcpToken, []),
+            returnValue: _i21.Future<String>.value(
+              _i23.dummyValue<String>(
+                this,
+                Invocation.method(#createMcpToken, []),
+              ),
+            ),
+          )
+          as _i21.Future<String>);
+
+  @override
+  _i21.Future<void> revokeMcpToken() =>
+      (super.noSuchMethod(
+            Invocation.method(#revokeMcpToken, []),
+            returnValue: _i21.Future<void>.value(),
+            returnValueForMissingStub: _i21.Future<void>.value(),
+          )
+          as _i21.Future<void>);
 }
 
 /// A class which mocks [MusicRemoteDataSource].
@@ -1641,6 +1663,32 @@ class MockAuthRepositoryImpl extends _i1.Mock
               _FakeEither_6<Exception, void>(
                 this,
                 Invocation.method(#resetPassword, [token, newPassword]),
+              ),
+            ),
+          )
+          as _i21.Future<_i7.Either<Exception, void>>);
+
+  @override
+  _i21.Future<_i7.Either<Exception, String>> createMcpToken() =>
+      (super.noSuchMethod(
+            Invocation.method(#createMcpToken, []),
+            returnValue: _i21.Future<_i7.Either<Exception, String>>.value(
+              _FakeEither_6<Exception, String>(
+                this,
+                Invocation.method(#createMcpToken, []),
+              ),
+            ),
+          )
+          as _i21.Future<_i7.Either<Exception, String>>);
+
+  @override
+  _i21.Future<_i7.Either<Exception, void>> revokeMcpToken() =>
+      (super.noSuchMethod(
+            Invocation.method(#revokeMcpToken, []),
+            returnValue: _i21.Future<_i7.Either<Exception, void>>.value(
+              _FakeEither_6<Exception, void>(
+                this,
+                Invocation.method(#revokeMcpToken, []),
               ),
             ),
           )

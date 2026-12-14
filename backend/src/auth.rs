@@ -57,6 +57,17 @@ pub fn create_token(secret: &str, username: &str) -> String {
     .unwrap()
 }
 
+/// Awalan token MCP (bukan JWT); token disimpan sebagai SHA-256 hex.
+pub const MCP_PREFIX: &str = "bfy_";
+
+pub fn sha256_hex(v: &str) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(v.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 fn unauthorized(msg: &str) -> ApiError {
     err(StatusCode::UNAUTHORIZED, msg)
 }
@@ -75,6 +86,16 @@ impl FromRequestParts<AppState> for CurrentUser {
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or_else(|| unauthorized("Not authenticated"))?;
         let invalid = || unauthorized("Could not validate credentials");
+        if token.starts_with(MCP_PREFIX) {
+            let user = sqlx::query_as::<_, User>(
+                "SELECT u.* FROM users u JOIN mcp_tokens t ON t.user_id = u.id WHERE t.token_hash = $1",
+            )
+            .bind(sha256_hex(token))
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or_else(invalid)?;
+            return Ok(Self(user));
+        }
         let key =
             DecodingKey::from_secret(s.cfg.secret.as_bytes()).expect("kunci HMAC selalu valid");
         let data = jsonwebtoken::decode::<Claims>(token, &key, &Validation::new(Algorithm::HS256))

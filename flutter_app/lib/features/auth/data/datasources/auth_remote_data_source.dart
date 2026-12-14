@@ -18,6 +18,8 @@ abstract class AuthRemoteDataSource {
   Future<void> changePassword(String currentPassword, String newPassword);
   Future<String?> forgotPassword(String email);
   Future<void> resetPassword(String token, String newPassword);
+  Future<String> createMcpToken();
+  Future<void> revokeMcpToken();
 }
 
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
@@ -177,6 +179,26 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         throw Exception("Failed to reset password");
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? "Error resetting password");
+    }
+  }
+
+  /// Token pribadi untuk klien MCP; token lama otomatis tidak berlaku.
+  @override
+  Future<String> createMcpToken() async {
+    try {
+      final response = await dio.post('/users/me/mcp-token');
+      return response.data['token'] as String;
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error creating MCP token");
+    }
+  }
+
+  @override
+  Future<void> revokeMcpToken() async {
+    try {
+      await dio.delete('/users/me/mcp-token');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "Error revoking MCP token");
     }
   }
 }

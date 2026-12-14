@@ -3,11 +3,14 @@ use axum::{
     extract::{Multipart, Path, State},
     http::StatusCode,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     ApiResult, AppState, JsonIn, Message, User, UserOut,
-    auth::{CurrentUser, ensure_free, find_user, hash_password, verify_password},
+    auth::{
+        CurrentUser, MCP_PREFIX, ensure_free, find_user, hash_password, now, sha256_hex,
+        verify_password,
+    },
     err, media, message, validate_email,
 };
 
@@ -98,6 +101,46 @@ async fn save_picture(s: &AppState, u: User, mp: Multipart) -> ApiResult<Json<Us
     // Hapus foto lama agar avatar tidak menumpuk di disk.
     media::remove(&s.cfg.media_dir, u.profile_picture.as_deref()).await;
     Ok(Json(s.user_out(find_user(s, u.id).await?)))
+}
+
+// ---------- Token MCP ----------
+
+#[derive(Serialize)]
+pub struct McpToken {
+    token: String,
+}
+
+/// Buat token MCP baru (token lama tidak berlaku). Token hanya ditampilkan sekali.
+pub async fn create_mcp_token(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+) -> ApiResult<Json<McpToken>> {
+    let random: String = rand::random::<[u8; 32]>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let token = format!("{MCP_PREFIX}{random}");
+    sqlx::query(
+        "INSERT INTO mcp_tokens (user_id, token_hash, created_at) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id) DO UPDATE SET token_hash = $2, created_at = $3",
+    )
+    .bind(u.id)
+    .bind(sha256_hex(&token))
+    .bind(now())
+    .execute(&s.db)
+    .await?;
+    Ok(Json(McpToken { token }))
+}
+
+pub async fn delete_mcp_token(
+    State(s): State<AppState>,
+    CurrentUser(u): CurrentUser,
+) -> ApiResult<Json<Message>> {
+    sqlx::query("DELETE FROM mcp_tokens WHERE user_id = $1")
+        .bind(u.id)
+        .execute(&s.db)
+        .await?;
+    Ok(message("MCP token revoked"))
 }
 
 // ---------- Admin ----------

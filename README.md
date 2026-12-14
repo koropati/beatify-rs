@@ -26,6 +26,21 @@ user lalu memilih rekomendasi + mix pribadi yang digabung dengan rekomendasi sta
 user atau otomatis sesuai jadwal (server mengecek tiap 10 menit, hanya user aktif — memutar lagu dalam 24 jam terakhir — yang memutar lagu baru). Key disimpan di tabel `settings`;
 `AI_BASE_URL` (opsional) mengganti host semua provider, mis. untuk gateway.
 
+## MCP (AI agent)
+
+`POST /mcp` adalah server MCP (Streamable HTTP). Tiap user membuat token pribadi di Profil → **Akses MCP**
+(`POST/DELETE /api/users/me/mcp-token`, token `bfy_…` hanya tampil sekali, disimpan sebagai SHA-256), lalu:
+
+```sh
+claude mcp add --transport http beatify https://beatify-api.satriakode.web.id/mcp \
+  --header "Authorization: Bearer bfy_..."
+```
+
+Tool diteruskan ke route API yang sama dengan token pemanggil, jadi hak akses persis seperti di aplikasi;
+tool admin (kelola lagu/user/AI, `upload_song` dari URL untuk upload album/bulk) hanya muncul untuk admin.
+File lokal di-upload agent lewat `curl -F ... /api/songs/upload` dengan token yang sama (token MCP juga
+berlaku di API biasa).
+
 ## Dev
 
 ```sh

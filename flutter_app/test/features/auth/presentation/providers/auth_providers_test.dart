@@ -462,6 +462,27 @@ void main() {
       expect(result.isRight(), true);
     });
 
+    test('mcp token create/revoke delegate to repository', () async {
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      container.read(authStateProvider); // create notifier & settle init
+      await pump();
+
+      when(
+        mockRepo.createMcpToken(),
+      ).thenAnswer((_) async => const Right('bfy_x'));
+      when(
+        mockRepo.revokeMcpToken(),
+      ).thenAnswer((_) async => const Right(null));
+
+      final notifier = container.read(authStateProvider.notifier);
+      (await notifier.createMcpToken()).fold(
+        (_) => fail('expected Right'),
+        (t) => expect(t, 'bfy_x'),
+      );
+      expect((await notifier.revokeMcpToken()).isRight(), true);
+    });
+
     test('forgotPassword returns token', () async {
       final container = makeContainer();
       addTearDown(container.dispose);

@@ -37,4 +37,6 @@ abstract class AuthRepository {
     String token,
     String newPassword,
   );
+  Future<Either<Exception, String>> createMcpToken();
+  Future<Either<Exception, void>> revokeMcpToken();
 }

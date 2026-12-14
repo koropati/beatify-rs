@@ -3359,3 +3359,269 @@ async fn admin_songs_paginated(db: PgPool) {
     assert_eq!(titles(&r), ["Tiga"]);
     assert_eq!(r.headers["x-total-count"], "1");
 }
+
+// ---------- MCP ----------
+
+impl T {
+    async fn rpc(&self, token: &str, method: &str, params: Value) -> Value {
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        let res = self.call("POST", "/mcp", Some(token), Some(body)).await;
+        assert_eq!(res.status, StatusCode::OK);
+        res.json()
+    }
+
+    /// Panggil tool; (isError, teks hasil).
+    async fn tool(&self, token: &str, name: &str, args: Value) -> (bool, String) {
+        let r = self
+            .rpc(
+                token,
+                "tools/call",
+                json!({"name": name, "arguments": args}),
+            )
+            .await;
+        let r = &r["result"];
+        (
+            r["isError"].as_bool().unwrap(),
+            r["content"][0]["text"].as_str().unwrap().to_string(),
+        )
+    }
+
+    async fn mcp_token(&self, jwt: &str) -> String {
+        let res = self
+            .call("POST", "/api/users/me/mcp-token", Some(jwt), None)
+            .await;
+        assert_eq!(res.status, StatusCode::OK);
+        res.json()["token"].as_str().unwrap().to_string()
+    }
+}
+
+#[sqlx::test]
+async fn mcp_token_create_rotate_revoke(db: PgPool) {
+    let t = setup(db).await;
+    let (_, user) = t.admin_and_user().await;
+    let first = t.mcp_token(&user).await;
+    assert!(first.starts_with("bfy_") && first.len() == 68);
+    assert_eq!(t.me(&first).await["username"], "user1");
+
+    // Token baru menggantikan yang lama.
+    let second = t.mcp_token(&user).await;
+    assert_eq!(
+        t.get("/api/users/me", Some(&first)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(t.me(&second).await["username"], "user1");
+
+    let res = t
+        .call("DELETE", "/api/users/me/mcp-token", Some(&user), None)
+        .await;
+    assert_eq!(res.json()["message"], "MCP token revoked");
+    let res = t.get("/api/users/me", Some(&second)).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res.detail(), "Could not validate credentials");
+}
+
+#[sqlx::test]
+async fn mcp_protocol_and_role_filtered_tools(db: PgPool) {
+    let t = setup(db).await;
+    let (admin, user) = t.admin_and_user().await;
+    let (admin, user) = (t.mcp_token(&admin).await, t.mcp_token(&user).await);
+
+    let init = t
+        .rpc(
+            &user,
+            "initialize",
+            json!({"protocolVersion": "2025-03-26"}),
+        )
+        .await;
+    assert_eq!(init["id"], 1);
+    assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+    assert_eq!(init["result"]["serverInfo"]["name"], "beatify");
+    let instructions = init["result"]["instructions"].as_str().unwrap();
+    assert!(instructions.contains("Your role: user"));
+    assert!(instructions.contains("https://api.test/api/songs/upload"));
+    let init = t.rpc(&user, "initialize", json!({})).await;
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+
+    assert_eq!(t.rpc(&user, "ping", json!({})).await["result"], json!({}));
+    assert_eq!(
+        t.rpc(&user, "nope", json!({})).await["error"]["code"],
+        -32601
+    );
+
+    // Notifikasi tidak dibalas.
+    let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    let res = t.call("POST", "/mcp", Some(&user), Some(note)).await;
+    assert_eq!(res.status, StatusCode::ACCEPTED);
+    assert!(res.body.is_empty());
+
+    let res = t.call("POST", "/mcp", None, Some(json!({}))).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+
+    let names = |v: Value| -> Vec<String> {
+        v["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let user_tools = names(t.rpc(&user, "tools/list", json!({})).await);
+    let admin_tools = names(t.rpc(&admin, "tools/list", json!({})).await);
+    assert!(user_tools.contains(&"list_songs".to_string()));
+    assert!(!user_tools.contains(&"upload_song".to_string()));
+    assert!(admin_tools.contains(&"upload_song".to_string()));
+    assert!(admin_tools.len() > user_tools.len());
+    let list = t.rpc(&admin, "tools/list", json!({})).await;
+    let upload = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "upload_song")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        upload["inputSchema"]["required"],
+        json!(["title", "artist", "audio_file_url"])
+    );
+    assert_eq!(
+        upload["inputSchema"]["properties"]["genre"]["type"],
+        "string"
+    );
+}
+
+#[sqlx::test]
+async fn mcp_tools_forward_to_api_with_caller_rights(db: PgPool) {
+    let t = setup(db).await;
+    let (admin_jwt, user_jwt) = t.admin_and_user().await;
+    t.upload_song(&admin_jwt, "Hello", None).await;
+    let user = t.mcp_token(&user_jwt).await;
+
+    let (err, songs) = t.tool(&user, "list_songs", json!({})).await;
+    assert!(!err);
+    assert!(songs.contains("\"Hello\""));
+    let (_, songs) = t
+        .tool(&user, "list_songs", json!({"q": "zzz", "limit": 5}))
+        .await;
+    assert_eq!(songs, "[]");
+
+    let (err, playlist) = t
+        .tool(&user, "create_playlist", json!({"name": "Mix"}))
+        .await;
+    assert!(!err);
+    let id = serde_json::from_str::<Value>(&playlist).unwrap()["id"].clone();
+    let (err, renamed) = t
+        .tool(&user, "rename_playlist", json!({"id": id, "name": "Mix 2"}))
+        .await;
+    assert!(!err, "{renamed}");
+    assert!(renamed.contains("Mix 2"));
+
+    // Hak akses tetap dicek oleh route asli.
+    let (err, text) = t.tool(&user, "list_users", json!({})).await;
+    assert!(err);
+    assert!(text.starts_with("HTTP 403:"));
+    let (err, text) = t.tool(&user, "rename_playlist", json!({"name": "x"})).await;
+    assert!(err);
+    assert_eq!(text, "Missing argument: id");
+    let (err, text) = t.tool(&user, "nope", json!({})).await;
+    assert!(err);
+    assert_eq!(text, "Unknown tool: nope");
+    let (err, text) = t
+        .tool(
+            &user,
+            "upload_song",
+            json!({"title": "a", "artist": "b", "audio_file_url": "http://x/a.mp3"}),
+        )
+        .await;
+    assert!(err);
+    assert!(text.contains("admin only"));
+}
+
+async fn file_server() -> String {
+    use axum::routing::get;
+    let mp3 = mp3_bytes(40);
+    let app = Router::new()
+        .route("/files/track.mp3", get(move || async move { mp3 }))
+        .route(
+            "/cover.png",
+            get(|| async { ([(header::CONTENT_TYPE, "image/png")], png(4, 4)) }),
+        )
+        .route(
+            "/big.mp3",
+            get(|| async { vec![0u8; 100 * 1024 * 1024 + 1] }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+#[sqlx::test]
+async fn mcp_admin_uploads_song_from_urls(db: PgPool) {
+    let t = setup(db).await;
+    let admin = t.admin().await;
+    let admin = t.mcp_token(&admin).await;
+    let files = file_server().await;
+
+    let (err, song) = t
+        .tool(
+            &admin,
+            "upload_song",
+            json!({
+                "title": "Track 1", "artist": "Band", "album": "Debut", "genre": "Rock",
+                "audio_file_url": format!("{files}/files/track.mp3?dl=1"),
+                "cover_image_url": format!("{files}/cover.png"),
+            }),
+        )
+        .await;
+    assert!(!err, "{song}");
+    let song: Value = serde_json::from_str(&song).unwrap();
+    assert_eq!(song["album"], "Debut");
+    assert_eq!(song["duration"], 1);
+    assert!(
+        song["file_url"]
+            .as_str()
+            .unwrap()
+            .contains("/api/songs/stream/")
+    );
+    assert!(song["cover_image_url"].as_str().unwrap().ends_with(".webp"));
+
+    let upload = |url: String| json!({"title": "x", "artist": "y", "audio_file_url": url});
+    let (err, text) = t
+        .tool(&admin, "upload_song", upload("ftp://x/a.mp3".into()))
+        .await;
+    assert!(err);
+    assert!(text.ends_with("only http(s) URLs are supported"));
+    let (err, text) = t
+        .tool(
+            &admin,
+            "upload_song",
+            upload(format!("{files}/missing.mp3")),
+        )
+        .await;
+    assert!(err);
+    assert!(text.contains("404"));
+    let (err, text) = t
+        .tool(&admin, "upload_song", upload(format!("{files}/big.mp3")))
+        .await;
+    assert!(err);
+    assert!(text.ends_with("file is larger than 100 MB"));
+    // Koneksi putus di tengah unduhan.
+    let raw = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cut = format!("http://{}/a.mp3", raw.local_addr().unwrap());
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut sock, _) = raw.accept().await.unwrap();
+        let _ = sock.read(&mut [0u8; 4096]).await;
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nshort";
+        sock.write_all(head.as_bytes()).await.unwrap();
+    });
+    let (err, text) = t.tool(&admin, "upload_song", upload(cut)).await;
+    assert!(err);
+    assert!(text.starts_with("Download"), "{text}");
+    // Error dari route upload diteruskan apa adanya.
+    let (err, text) = t
+        .tool(&admin, "upload_song", json!({"title": "x", "artist": "y"}))
+        .await;
+    assert!(err);
+    assert!(text.contains("Field required: audio_file"));
+}

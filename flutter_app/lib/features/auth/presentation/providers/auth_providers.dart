@@ -147,6 +147,12 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserEntity?>> {
   ) {
     return _repository.resetPassword(token, newPassword);
   }
+
+  Future<Either<Exception, String>> createMcpToken() =>
+      _repository.createMcpToken();
+
+  Future<Either<Exception, void>> revokeMcpToken() =>
+      _repository.revokeMcpToken();
 }
 
 /// Captcha login/daftar; `ref.invalidate` untuk gambar baru (jawaban sekali pakai).

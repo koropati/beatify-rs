@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/app_theme.dart';
 
 class ProfilePage extends ConsumerWidget {
@@ -125,6 +127,14 @@ class ProfilePage extends ConsumerWidget {
                         icon: Icons.lock_outline,
                         label: 'Change Password',
                         onTap: () => _showChangePasswordDialog(context, ref),
+                      ),
+                      _ProfileMenuItem(
+                        icon: Icons.smart_toy_outlined,
+                        label: 'Akses MCP (AI Agent)',
+                        onTap: () => showDialog(
+                          context: context,
+                          builder: (_) => const _McpDialog(),
+                        ),
                       ),
                       _ProfileMenuItem(
                         icon: Icons.notifications_none,
@@ -377,6 +387,122 @@ class ProfilePage extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Token MCP: dibuat/dicabut di sini, ditampilkan sekali beserta contoh konfigurasi klien.
+class _McpDialog extends ConsumerStatefulWidget {
+  const _McpDialog();
+
+  @override
+  ConsumerState<_McpDialog> createState() => _McpDialogState();
+}
+
+class _McpDialogState extends ConsumerState<_McpDialog> {
+  String? _token;
+  String? _message;
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    await action();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _create() => _run(() async {
+    final r = await ref.read(authStateProvider.notifier).createMcpToken();
+    r.fold((e) => _message = e.toString().replaceFirst('Exception: ', ''), (t) {
+      _token = t;
+      _message = null;
+    });
+  });
+
+  Future<void> _revoke() => _run(() async {
+    final r = await ref.read(authStateProvider.notifier).revokeMcpToken();
+    _token = null;
+    _message = r.fold(
+      (e) => e.toString().replaceFirst('Exception: ', ''),
+      (_) => 'Token dicabut. Klien MCP lama tidak bisa masuk lagi.',
+    );
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final url = AppConfig.mcpUrl;
+    final token = _token;
+    final command =
+        'claude mcp add --transport http beatify $url '
+        '--header "Authorization: Bearer ${token ?? '<token>'}"';
+    const muted = TextStyle(color: AppColors.textMuted, fontSize: 13);
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      title: const Text(
+        'Akses MCP (AI Agent)',
+        style: TextStyle(color: Colors.white),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Hubungkan AI agent (Claude, dll.) ke Beatify. Agent bisa '
+              'melakukan semua yang boleh dilakukan akun ini, mis. admin '
+              'mengunggah satu album sekaligus.',
+              style: muted,
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              'URL: $url',
+              style: const TextStyle(color: Colors.white),
+            ),
+            if (token != null) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Simpan token ini sekarang; tidak akan ditampilkan lagi.',
+                style: TextStyle(color: AppColors.accent, fontSize: 13),
+              ),
+              const SizedBox(height: 6),
+              SelectableText(
+                command,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    Clipboard.setData(ClipboardData(text: command)),
+                icon: const Icon(Icons.copy, size: 16),
+                label: const Text('Salin perintah'),
+              ),
+            ],
+            if (_message != null) ...[
+              const SizedBox(height: 12),
+              Text(_message!, style: muted),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : _revoke,
+          child: const Text(
+            'Cabut token',
+            style: TextStyle(color: AppColors.textMuted),
+          ),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.accent,
+            foregroundColor: Colors.black,
+          ),
+          onPressed: _busy ? null : _create,
+          child: const Text('Buat token baru'),
+        ),
+      ],
     );
   }
 }

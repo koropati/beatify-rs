@@ -159,4 +159,23 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(Exception(e.toString()));
     }
   }
+
+  @override
+  Future<Either<Exception, String>> createMcpToken() async {
+    try {
+      return Right(await remoteDataSource.createMcpToken());
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Exception, void>> revokeMcpToken() async {
+    try {
+      await remoteDataSource.revokeMcpToken();
+      return const Right(null);
+    } catch (e) {
+      return Left(Exception(e.toString()));
+    }
+  }
 }

@@ -255,6 +255,39 @@ void main() {
     });
   });
 
+  group('mcp token', () {
+    test('create returns token', () async {
+      when(
+        dio.post('/users/me/mcp-token'),
+      ).thenAnswer((_) async => _resp(200, {'token': 'bfy_x'}));
+      expect(await ds.createMcpToken(), 'bfy_x');
+    });
+
+    test('create throws with detail on DioException', () async {
+      when(dio.post('/users/me/mcp-token')).thenThrow(_dioErr('nope'));
+      expect(
+        () => ds.createMcpToken(),
+        throwsA(predicate((e) => '$e'.contains('nope'))),
+      );
+    });
+
+    test('revoke calls DELETE', () async {
+      when(
+        dio.delete('/users/me/mcp-token'),
+      ).thenAnswer((_) async => _resp(200));
+      await ds.revokeMcpToken();
+      verify(dio.delete('/users/me/mcp-token')).called(1);
+    });
+
+    test('revoke throws with detail on DioException', () async {
+      when(dio.delete('/users/me/mcp-token')).thenThrow(_dioErr('gone'));
+      expect(
+        () => ds.revokeMcpToken(),
+        throwsA(predicate((e) => '$e'.contains('gone'))),
+      );
+    });
+  });
+
   group('changePassword', () {
     test('completes on 200', () async {
       when(

@@ -5,6 +5,7 @@ pub use ai::auto_tick as ai_auto_tick;
 pub mod auth;
 mod books;
 mod captcha;
+mod mcp;
 mod media;
 mod recommend;
 mod settings;
@@ -222,6 +223,11 @@ pub fn app(state: AppState) -> Router {
         .route("/api/users/me", get(users::me).put(users::update_me))
         .route("/api/users/me/password", put(users::change_password))
         .route("/api/users/me/picture", post(users::upload_picture))
+        .route(
+            "/api/users/me/mcp-token",
+            post(users::create_mcp_token).delete(users::delete_mcp_token),
+        )
+        .route("/mcp", post(mcp::handle))
         .route("/api/admin/users", get(users::list).post(users::create))
         .route("/api/admin/users/unverified", get(users::unverified))
         .route("/api/admin/users/{id}", put(users::admin_update))
